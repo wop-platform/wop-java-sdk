@@ -4,8 +4,8 @@
 
 | 发行线 | 版本示例 | 状态 |
 |---|---|---|
-| jdk18on（`main`） | `0.3.x` | 正常维护，接收安全修复 |
-| jdk15on（`release/jdk15on-*`） | `0.3.0-jdk15on.x` | 过渡发行线，尽力修复；底层 BC 已停止维护 |
+| jdk18on（`main`） | `0.5.x` | 正常维护，接收安全修复 |
+| jdk15on（`release/jdk15on-*`） | `0.5.0-jdk15on.x` | 过渡发行线，尽力修复；底层 BC 已停止维护 |
 
 15on 线使用 `bcprov-jdk15on` 1.70（该 artifact 的最后一版，2021-12）。此后
 BouncyCastle 的安全修复只进入 `bcprov-jdk18on` 分支，1.70 不会获得回灌补丁。
