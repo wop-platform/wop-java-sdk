@@ -208,6 +208,40 @@ class WopClientExecuteTest {
     }
 
     @Test
+    void executeCarriesAccessModeAndApiVersionHeadersSigned() {
+        // execute 路径同样写入两个灰度头并入签；仅头字段不需要 sdkConfig 覆盖
+        AtomicReference<RequestDraft> seen = new AtomicReference<>();
+        Transport transport = new Transport() {
+            @Override
+            public boolean supportsTransportCall() {
+                return true;
+            }
+
+            @Override
+            public TransportResponse send(RequestDraft draft) {
+                return send(draft, TransportCall.empty());
+            }
+
+            @Override
+            public TransportResponse send(RequestDraft draft, TransportCall call) {
+                seen.set(draft);
+                return new TransportResponse(200, Collections.emptyMap(), new byte[0]);
+            }
+        };
+        WopClient client = WopClient.fromConfig(configWithTransport(transport));
+
+        VerifyResult result = client.execute("POST", "/gateway/x", "{}".getBytes(), SecurityLevel.L0,
+                WopRequestOptions.builder().accessMode("preview").apiVersion(4).build());
+        assertFalse(result.ok()); // 空响应头 → 入向验签失败但不抛（F6/I7）
+        assertEquals("preview", seen.get().headers().get("x-wop-access-mode"));
+        assertEquals("4", seen.get().headers().get("x-wop-api-version"));
+        SignHeader.Parsed sign = SignHeader.parse(seen.get().headers().get("x-wop-sign"));
+        assertTrue(sign.signedHeaders().contains("x-wop-access-mode"));
+        assertTrue(sign.signedHeaders().contains("x-wop-api-version"));
+        assertTrue(WopClientBuildRequestTest.signatureVerifies(seen.get(), sign, RSA_PUB));
+    }
+
+    @Test
     void verifyIgnoresSubMchIdOnlyOptionsWithoutSdkConfig() {
         // 同一份 options 只带 subMchId 时，入向验签不应要求 fromConfig（凭证走默认）
         WopClient builderClient = WopClient.builder()
@@ -221,5 +255,12 @@ class WopClientExecuteTest {
                 Collections.emptyMap(), new byte[0], "/gateway/x", options).ok());
         assertFalse(builderClient.verifyCallback(
                 Collections.emptyMap(), new byte[0], "/cb", options).ok());
+        // 灰度头同为出向字段：入向验签不要求 fromConfig 客户端
+        WopRequestOptions headerOptions = WopRequestOptions.builder()
+                .accessMode("preview").apiVersion(1).build();
+        assertFalse(builderClient.verifyResponse(
+                Collections.emptyMap(), new byte[0], "/gateway/x", headerOptions).ok());
+        assertFalse(builderClient.verifyCallback(
+                Collections.emptyMap(), new byte[0], "/cb", headerOptions).ok());
     }
 }

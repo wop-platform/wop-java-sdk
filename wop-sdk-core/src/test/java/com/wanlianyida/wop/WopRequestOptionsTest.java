@@ -32,6 +32,8 @@ class WopRequestOptionsTest {
         assertEquals(0, none.readTimeout());
         assertNull(none.requestId());
         assertNull(none.subMchId());
+        assertNull(none.accessMode());
+        assertEquals(0L, none.apiVersion());
     }
 
     @Test
@@ -44,6 +46,7 @@ class WopRequestOptionsTest {
             assertFalse(WopRequestOptions.builder().serverRoot(blank).build().hasServerRoot());
             assertFalse(WopRequestOptions.builder().requestId(blank).build().hasRequestId());
             assertFalse(WopRequestOptions.builder().subMchId(blank).build().hasSubMchId());
+            assertFalse(WopRequestOptions.builder().accessMode(blank).build().hasAccessMode());
         }
         assertTrue(WopRequestOptions.builder().appKey("a").build().hasAppKey());
         assertTrue(WopRequestOptions.builder().suite("s").build().hasSuite());
@@ -52,6 +55,8 @@ class WopRequestOptionsTest {
         assertTrue(WopRequestOptions.builder().serverRoot("https://x.example.com/gateway").build().hasServerRoot());
         assertTrue(WopRequestOptions.builder().requestId("req-001").build().hasRequestId());
         assertTrue(WopRequestOptions.builder().subMchId("PLF-SUB-001").build().hasSubMchId());
+        assertTrue(WopRequestOptions.builder().accessMode("public").build().hasAccessMode());
+        assertTrue(WopRequestOptions.builder().accessMode("preview").apiVersion(1).build().hasAccessMode());
     }
 
     @Test
@@ -62,6 +67,8 @@ class WopRequestOptionsTest {
         assertTrue(WopRequestOptions.builder().connectTimeout(2500).build().hasConnectTimeout());
         assertFalse(WopRequestOptions.builder().readTimeout(0).build().hasReadTimeout());
         assertTrue(WopRequestOptions.builder().readTimeout(3500).build().hasReadTimeout());
+        assertFalse(WopRequestOptions.builder().build().hasApiVersion());
+        assertTrue(WopRequestOptions.builder().apiVersion(1).build().hasApiVersion());
     }
 
     @Test
@@ -76,6 +83,8 @@ class WopRequestOptionsTest {
         assertFalse(WopRequestOptions.builder().readTimeout(1).build().isEmpty());
         assertFalse(WopRequestOptions.builder().requestId("req").build().isEmpty());
         assertFalse(WopRequestOptions.builder().subMchId("PLF-SUB-001").build().isEmpty());
+        assertFalse(WopRequestOptions.builder().accessMode("public").build().isEmpty());
+        assertFalse(WopRequestOptions.builder().apiVersion(1).build().isEmpty());
     }
 
     @Test
@@ -99,6 +108,22 @@ class WopRequestOptionsTest {
     }
 
     @Test
+    void equalsAndHashCodeVaryAccessModeAndApiVersion() {
+        WopRequestOptions base = WopRequestOptions.builder()
+                .appKey("a").accessMode("public").apiVersion(1).build();
+        WopRequestOptions same = WopRequestOptions.builder()
+                .appKey("a").accessMode("public").apiVersion(1).build();
+        assertEquals(base, same);
+        assertEquals(base.hashCode(), same.hashCode());
+        assertNotEquals(base, WopRequestOptions.builder()
+                .appKey("a").accessMode("preview").apiVersion(1).build());
+        assertNotEquals(base, WopRequestOptions.builder()
+                .appKey("a").accessMode("public").apiVersion(2).build());
+        assertNotEquals(base, WopRequestOptions.builder().appKey("a").apiVersion(1).build());
+        assertNotEquals(base, WopRequestOptions.builder().appKey("a").accessMode("public").build());
+    }
+
+    @Test
     void emptyBuildEqualsNone() {
         assertEquals(WopRequestOptions.none(), WopRequestOptions.builder().build());
         assertEquals(WopRequestOptions.builder().build(), WopRequestOptions.none());
@@ -109,6 +134,7 @@ class WopRequestOptionsTest {
         String s = WopRequestOptions.builder()
                 .appKey("a").suite("s").merchantPrivateKey("secret-m").platformPublicKey("secret-p")
                 .requestId("req-042").subMchId("PLF-SUB-001")
+                .accessMode("preview").apiVersion(7)
                 .build().toString();
         assertTrue(s.contains("merchantPrivateKey=****"));
         assertTrue(s.contains("platformPublicKey=****"));
@@ -116,6 +142,8 @@ class WopRequestOptionsTest {
         assertFalse(s.contains("secret-p"));
         assertTrue(s.contains("requestId=req-042"));
         assertTrue(s.contains("subMchId=PLF-SUB-001"));
+        assertTrue(s.contains("accessMode=preview"));
+        assertTrue(s.contains("apiVersion=7"));
     }
 
     @Test
@@ -270,6 +298,66 @@ class WopRequestOptionsTest {
     }
 
     @Test
+    void accessModeOnlyAcceptsPublicOrPreview() {
+        // 合法值（首尾空白可 trim；大小写敏感）
+        assertEquals("public", WopRequestOptions.builder().accessMode("public").build().resolvedAccessMode());
+        assertEquals("preview", WopRequestOptions.builder().accessMode("  preview  ").apiVersion(1)
+                .build().resolvedAccessMode());
+        // 非法值：非枚举、大小写错误、哨兵串均构造即失败（configuration）
+        for (String bad : new String[]{"prod", "PUBLIC", "Preview", "preview2", "public preview", "1"}) {
+            WopError e = assertThrows(WopError.class,
+                    () -> WopRequestOptions.builder().accessMode(bad).build());
+            assertEquals(WopError.Category.configuration, e.category());
+            assertTrue(e.getMessage().contains("public/preview"), "Expected enum guard in: " + e.getMessage());
+        }
+    }
+
+    @Test
+    void previewRequiresApiVersion() {
+        // preview 缺版本 → build 即失败（configuration）
+        WopError e = assertThrows(WopError.class,
+                () -> WopRequestOptions.builder().accessMode("preview").build());
+        assertEquals(WopError.Category.configuration, e.category());
+        assertTrue(e.getMessage().contains("apiVersion"));
+        // preview + 版本 → 合法
+        WopRequestOptions preview = WopRequestOptions.builder().accessMode("preview").apiVersion(2).build();
+        assertTrue(preview.hasAccessMode());
+        assertTrue(preview.hasApiVersion());
+        // public / 未设置访问模式时不要求版本
+        assertTrue(WopRequestOptions.builder().accessMode("public").build().hasAccessMode());
+        assertFalse(WopRequestOptions.builder().accessMode("public").build().hasApiVersion());
+        assertFalse(WopRequestOptions.builder().build().hasAccessMode());
+    }
+
+    @Test
+    void apiVersionMustBePositive() {
+        for (long bad : new long[]{0L, -1L, Long.MIN_VALUE}) {
+            WopError e = assertThrows(WopError.class,
+                    () -> WopRequestOptions.builder().apiVersion(bad));
+            assertEquals(WopError.Category.configuration, e.category());
+            assertTrue(e.getMessage().contains("正整数"), "Expected positive guard in: " + e.getMessage());
+        }
+        assertEquals(1L, WopRequestOptions.builder().apiVersion(1).build().apiVersion());
+        assertEquals("2147483647", WopRequestOptions.builder().apiVersion(Integer.MAX_VALUE)
+                .build().resolvedApiVersion());
+    }
+
+    @Test
+    void resolvedAccessModeAndApiVersionNormalize() {
+        // null / 纯空白 → 未设置（头缺席）
+        assertNull(WopRequestOptions.builder().accessMode(null).build().resolvedAccessMode());
+        assertNull(WopRequestOptions.builder().accessMode("  ").build().resolvedAccessMode());
+        assertNull(WopRequestOptions.none().resolvedAccessMode());
+        // 原始值保留空白，resolved 去首尾空白
+        assertEquals("  public  ", WopRequestOptions.builder().accessMode("  public  ").build().accessMode());
+        assertEquals("public", WopRequestOptions.builder().accessMode("  public  ").build().resolvedAccessMode());
+        // apiVersion：未设置 → null；设置 → 十进制字符串
+        assertNull(WopRequestOptions.none().resolvedApiVersion());
+        assertNull(WopRequestOptions.builder().build().resolvedApiVersion());
+        assertEquals("1", WopRequestOptions.builder().apiVersion(1).build().resolvedApiVersion());
+    }
+
+    @Test
     void hasConfigOverridesOnlyReturnsTrueForConfigFields() {
         // 仅 requestId → hasConfigOverrides = false
         WopRequestOptions onlyReqId = WopRequestOptions.builder().requestId("req-001").build();
@@ -284,6 +372,15 @@ class WopRequestOptionsTest {
         assertFalse(onlySubMch.hasConfigOverrides());
         assertFalse(onlySubMch.isEmpty());
         assertFalse(onlySubMch.hasInboundOverrides());
+
+        // 仅 accessMode/apiVersion → 出向头字段：非空但不需要 sdkConfig，也不是入向凭证覆盖
+        WopRequestOptions onlyHeaders = WopRequestOptions.builder()
+                .accessMode("preview").apiVersion(1).build();
+        assertTrue(onlyHeaders.hasAccessMode());
+        assertTrue(onlyHeaders.hasApiVersion());
+        assertFalse(onlyHeaders.hasConfigOverrides());
+        assertFalse(onlyHeaders.isEmpty());
+        assertFalse(onlyHeaders.hasInboundOverrides());
 
         // 逐字段覆盖短路 OR 链的每个分支位（前序全 false + 当前字段 true）
         assertTrue(single(b -> b.appKey("app")).hasConfigOverrides());
@@ -311,6 +408,8 @@ class WopRequestOptionsTest {
         assertFalse(single(b -> b.serverRoot("https://gw.example.com")).hasInboundOverrides());
         assertFalse(single(b -> b.connectTimeout(1)).hasInboundOverrides());
         assertFalse(single(b -> b.readTimeout(1)).hasInboundOverrides());
+        assertFalse(single(b -> b.accessMode("public")).hasInboundOverrides());
+        assertFalse(single(b -> b.apiVersion(1)).hasInboundOverrides());
         assertFalse(WopRequestOptions.none().hasInboundOverrides());
     }
 

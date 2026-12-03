@@ -86,6 +86,18 @@ trim；可打印 ASCII、无内部空白、≤128 字符，控制字符含 tab/�
 该头会被网关忽略（按应用自身身份执行），请勿在网关就绪前启用。
 不传 = 应用自身身份，头缺席，行为与旧版逐字节一致。
 
+灰度发布路由：按请求指定访问模式与 API 版本：
+
+```java
+RequestDraft draft = client.buildRequest("POST", "/gateway/order/create", body, SecurityLevel.L0,
+        WopRequestOptions.builder().accessMode("preview").apiVersion(2).build());
+```
+
+`accessMode` 仅接受 `public` / `preview`（trim 后大小写敏感），`apiVersion` 须为正整数；两者
+独立可选，设置后 SDK 分别写入 `x-wop-access-mode` / `x-wop-api-version` 并自动纳入
+`x-wop-sign` 的 signedHeaders。`accessMode=preview` 时必须同时设置 `apiVersion`，否则构造
+`WopRequestOptions` 即抛配置异常；两个头均未设置时不发送，行为与旧版逐字节一致。
+
 > **Unirest 适配器（K9）**：`connectTimeout` 为实例级，请求级 connect 覆盖不生效；`readTimeout` 可按请求设置。
 
 ## 快速开始（分步 API）

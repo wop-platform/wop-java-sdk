@@ -58,6 +58,18 @@ public final class WopClient {
     private static final String HEADER_SUB_MCH_ID = "x-wop-sub-mch-id";
 
     /**
+     * 灰度发布访问模式头：值仅 public/preview；存在即必须纳入 signedHeaders；
+     * 缺席 = 未启用灰度路由（存量头集合与签名零变化）。
+     */
+    private static final String HEADER_ACCESS_MODE = "x-wop-access-mode";
+
+    /**
+     * 灰度发布 API 版本头：正整数版本号；存在即必须纳入 signedHeaders；
+     * 缺席 = 未指定版本（网关按默认版本路由）。
+     */
+    private static final String HEADER_API_VERSION = "x-wop-api-version";
+
+    /**
      * 商户请求标识透传头（wop-specs 附录 I；不入 signedHeaders 白名单——网关按冻结清单
      * 重算 canonical 验签，多一头直接导致签名不匹配）。恒存在：商户传值或缺省 UUID 自生成。
      */
@@ -189,11 +201,14 @@ public final class WopClient {
         ConfigUrlUtils.validateApiPath(path);
         String resolvedReqId = (options != null) ? options.resolvedRequestId() : null;
         String resolvedSubMchId = (options != null) ? options.resolvedSubMchId() : null;
+        String resolvedAccessMode = (options != null) ? options.resolvedAccessMode() : null;
+        String resolvedApiVersion = (options != null) ? options.resolvedApiVersion() : null;
         boolean hasOverrides = (options != null) && options.hasConfigOverrides();
         // transport 非空 ⟹ 经 fromConfig 构造 ⟹ sdkConfig 非空，无重复防御分支（100% 覆盖门禁）
         WopRequestContext ctx = hasOverrides ? resolveContext(options) : defaultRequestContext;
         RequestDraft draft = buildRequestInternal(method, path, body, level,
-                hasOverrides ? ctx.outbound() : null, resolvedReqId, resolvedSubMchId);
+                hasOverrides ? ctx.outbound() : null, resolvedReqId, resolvedSubMchId,
+                resolvedAccessMode, resolvedApiVersion);
         Transport sending = new FailoverTransport(transport, ctx);
         TransportResponse response = sending.send(draft, ctx.toTransportCall());
         return finishExecute(response, draft, ctx.inbound());
@@ -228,20 +243,21 @@ public final class WopClient {
     public RequestDraft buildRequest(String method, String path, byte[] body, SecurityLevel level,
                                      WopRequestOptions options) {
         if (options == null || options.isEmpty()) {
-            return buildRequestInternal(method, path, body, level, null, null, null);
+            return buildRequestInternal(method, path, body, level, null, null, null, null, null);
         }
-        // 仅 requestId/subMchId 透传时不需要 sdkConfig（无配置覆盖）
+        // 仅 requestId/subMchId/accessMode/apiVersion 透传时不需要 sdkConfig（无配置覆盖）
         if (options.hasConfigOverrides() && sdkConfig == null) {
             throw WopError.configuration("请求级覆盖需要经 fromConfig/defaultClient 构造的客户端");
         }
         return buildRequestInternal(method, path, body, level,
                 options.hasConfigOverrides() ? resolveContext(options).outbound() : null,
-                options.resolvedRequestId(), options.resolvedSubMchId());
+                options.resolvedRequestId(), options.resolvedSubMchId(),
+                options.resolvedAccessMode(), options.resolvedApiVersion());
     }
 
     private RequestDraft buildRequestInternal(String method, String path, byte[] body, SecurityLevel level,
                                               WopRequestContext.Outbound outbound, String requestId,
-                                              String subMchId) {
+                                              String subMchId, String accessMode, String apiVersion) {
         if (method == null || method.trim().isEmpty()) {
             throw WopError.configuration("HTTP method 为空");
         }
@@ -272,6 +288,13 @@ public final class WopClient {
         // 子商户身份头在签名前写入：signedHeaders 取当前 headers key 的 TreeSet，自动入签（ISV D-13）
         if (subMchId != null) {
             headers.put(HEADER_SUB_MCH_ID, subMchId);
+        }
+        // 灰度发布头同样在签名前写入：存在即入签，未设置则头缺席
+        if (accessMode != null) {
+            headers.put(HEADER_ACCESS_MODE, accessMode);
+        }
+        if (apiVersion != null) {
+            headers.put(HEADER_API_VERSION, apiVersion);
         }
 
         if (level == SecurityLevel.L2) {

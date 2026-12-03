@@ -124,6 +124,9 @@ class WopClientBuildRequestTest {
         assertEquals(NONCE.get(), draft.headers().get("x-wop-nonce"));
         // AC-20 零回归：未传 subMchId 时该头缺席
         assertNull(draft.headers().get("x-wop-sub-mch-id"));
+        // 未设置灰度头时两头顶缺席（零回归）
+        assertNull(draft.headers().get("x-wop-access-mode"));
+        assertNull(draft.headers().get("x-wop-api-version"));
     }
 
     @Test
@@ -214,6 +217,83 @@ class WopClientBuildRequestTest {
         RequestDraft trimmed = client.buildRequest("POST", "/gateway/x", body, SecurityLevel.L0,
                 WopRequestOptions.builder().subMchId("  PLF-SUB-001  ").build());
         assertEquals("PLF-SUB-001", trimmed.headers().get("x-wop-sub-mch-id"));
+    }
+
+    /** 两个灰度头存在时均写入且入签（signedHeaders 字典序）。 */
+    @Test
+    void accessModeAndApiVersionHeadersSigned() {
+        WopClient client = fixedClient(NONCE);
+        RequestDraft draft = client.buildRequest("GET", "/gateway/order/get", null, SecurityLevel.L0,
+                WopRequestOptions.builder().accessMode("preview").apiVersion(3).build());
+
+        assertEquals("preview", draft.headers().get("x-wop-access-mode"));
+        assertEquals("3", draft.headers().get("x-wop-api-version"));
+        SignHeader.Parsed sign = SignHeader.parse(draft.headers().get("x-wop-sign"));
+        assertEquals(java.util.Arrays.asList("x-wop-access-mode", "x-wop-api-version",
+                "x-wop-appkey", "x-wop-nonce", "x-wop-timestamp"), sign.signedHeaders());
+        assertTrue(signatureVerifies(draft, sign, RSA_PUB));
+    }
+
+    @Test
+    void accessModePublicAloneIsCarriedAndSigned() {
+        WopClient client = fixedClient(NONCE);
+        byte[] body = Codec.utf8("{\"k\":1}");
+        RequestDraft draft = client.buildRequest("POST", "/gateway/order/create", body, SecurityLevel.L0,
+                WopRequestOptions.builder().accessMode("public").build());
+
+        assertEquals("public", draft.headers().get("x-wop-access-mode"));
+        assertNull(draft.headers().get("x-wop-api-version"));
+        SignHeader.Parsed sign = SignHeader.parse(draft.headers().get("x-wop-sign"));
+        assertTrue(sign.signedHeaders().contains("x-wop-access-mode"));
+        assertFalse(sign.signedHeaders().contains("x-wop-api-version"));
+        assertTrue(signatureVerifies(draft, sign, RSA_PUB));
+    }
+
+    @Test
+    void apiVersionAloneIsCarriedAndSigned() {
+        WopClient client = fixedClient(NONCE);
+        RequestDraft draft = client.buildRequest("GET", "/gateway/order/get", null, SecurityLevel.L0,
+                WopRequestOptions.builder().apiVersion(2).build());
+
+        assertNull(draft.headers().get("x-wop-access-mode"));
+        assertEquals("2", draft.headers().get("x-wop-api-version"));
+        SignHeader.Parsed sign = SignHeader.parse(draft.headers().get("x-wop-sign"));
+        assertTrue(sign.signedHeaders().contains("x-wop-api-version"));
+        assertFalse(sign.signedHeaders().contains("x-wop-access-mode"));
+        assertTrue(signatureVerifies(draft, sign, RSA_PUB));
+    }
+
+    @Test
+    void accessModeAndApiVersionHeadersSignedL2() {
+        WopClient client = fixedClient(NONCE);
+        RequestDraft draft = client.buildRequest("POST", "/gateway/pay", Codec.utf8("{\"amount\":100}"),
+                SecurityLevel.L2, WopRequestOptions.builder().accessMode("preview").apiVersion(1).build());
+
+        SignHeader.Parsed sign = SignHeader.parse(draft.headers().get("x-wop-sign"));
+        assertEquals(java.util.Arrays.asList("x-wop-access-mode", "x-wop-api-version",
+                "x-wop-appkey", "x-wop-content-digest", "x-wop-encrypt",
+                "x-wop-nonce", "x-wop-timestamp"), sign.signedHeaders());
+        assertTrue(signatureVerifies(draft, sign, RSA_PUB));
+    }
+
+    @Test
+    void headerOptionsOnlyDoNotRequireSdkConfig() {
+        // 仅灰度头时无配置覆盖：builder 客户端（无 sdkConfig）可直接出向，且不入 hasConfigOverrides
+        WopClient builderClient = WopClient.builder()
+                .appKey("app_001").suite("WOP-RSA3072-SHA256")
+                .merchantPrivateKey(RSA_PRIV).platformPublicKey(RSA_PUB).build();
+        RequestDraft draft = builderClient.buildRequest("GET", "/p", null, SecurityLevel.L0,
+                WopRequestOptions.builder().accessMode("preview").apiVersion(5).build());
+        assertEquals("preview", draft.headers().get("x-wop-access-mode"));
+        assertEquals("5", draft.headers().get("x-wop-api-version"));
+    }
+
+    @Test
+    void previewWithoutApiVersionRejectedAtBuild() {
+        WopError e = assertThrows(WopError.class,
+                () -> WopRequestOptions.builder().accessMode("preview").build());
+        assertEquals(WopError.Category.configuration, e.category());
+        assertTrue(e.getMessage().contains("apiVersion"));
     }
 
     @Test
