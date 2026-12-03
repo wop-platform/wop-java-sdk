@@ -106,3 +106,15 @@ ambiguous 未被代理复核覆盖的切片按保守策略保留在源码并计�
 - **质量证据**：每文件剥注释代码流等价断言零失败；四仓 test-compile 绿（JDK17）；主会话 DELETE 抽验 18/18 成立（直译/横幅类）；预设 falsifier「若复核显示 >85% 应保留则删除目标崩塌」未触发。
 - **本仓回补 686 块 / 1195 行 + 49 条行尾注释**；comment-baseline.json 已按回补后现状重生成（棘轮抬升至新值）。
 - 四仓保持删除合计 6,247 行（全部为 other 桶复核判 TAUT/DECOR/STALE 的块），总删除率 76.7% → 约 12.9%。
+
+## `@author` / `@date` 标签清除（2026-11-28 收尾）
+
+规范 08 §1（2026-11-21 修订）：`@author`/`@date` 不再强制，作者与时间由 git blame/提交历史承载。本轮（收尾 2026-11-28，基于 origin/main `40eb7976106e5c3ea8ec67713dcf4236db5a7f71`）用 `strip_tags.py`（带代码 token 等价校验）机械去除标签行：1 个 Javadoc 块 / 1 个文件（`wop-sdk-core/src/perf/java/perf/jmh/SdkRequestPrepBenchmark.java`），净 -2 行（`@author perf-sdk` + `@date 2026-11-23` 各一行；块内有正文，非空壳块）。
+
+基线重生成：旧 total 1519 行 / 115 文件 → 新 total 1655 行 / 127 文件。**上调均为吸收 origin/main 既有漂移**（base 树 `check` 已红，输出存 `<spec>/reports/wop-java-sdk-base-check.txt`）：
+
+- 上调 4 个文件、+23 行（`FailoverTransport` +5、`WopSdkException` +11、`JdkHttpTransport` +4、`OkHttpTransport` +3）；
+- 新登记 12 个文件、+113 行（全部为基线生成后新增的 mutation/phase 测试与 perf 基准文件）；
+- 下调 0。
+
+`check` 复跑 rc=0；`verify_tokens` rc=0（base..head 代码 token 等价）。仓内新增 `.claude/skills/delete-comment/SKILL.md`（范本同 connector，仓引用已改本仓）。
