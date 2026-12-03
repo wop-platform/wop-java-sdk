@@ -58,8 +58,8 @@ public final class WopClient {
     private static final String HEADER_SUB_MCH_ID = "x-wop-sub-mch-id";
 
     /**
-     * 灰度发布访问模式头：值仅 public/preview；存在即必须纳入 signedHeaders；
-     * 缺席 = 未启用灰度路由（存量头集合与签名零变化）。
+     * 灰度发布访问模式头：值仅 preview（运维预览通道）；存在即必须纳入 signedHeaders；
+     * 缺席 = 商户流量由网关分流规则控制（存量头集合与签名零变化）。
      */
     private static final String HEADER_ACCESS_MODE = "x-wop-access-mode";
 

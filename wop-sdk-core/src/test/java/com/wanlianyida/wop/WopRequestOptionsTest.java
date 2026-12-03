@@ -55,8 +55,8 @@ class WopRequestOptionsTest {
         assertTrue(WopRequestOptions.builder().serverRoot("https://x.example.com/gateway").build().hasServerRoot());
         assertTrue(WopRequestOptions.builder().requestId("req-001").build().hasRequestId());
         assertTrue(WopRequestOptions.builder().subMchId("PLF-SUB-001").build().hasSubMchId());
-        assertTrue(WopRequestOptions.builder().accessMode("public").build().hasAccessMode());
         assertTrue(WopRequestOptions.builder().accessMode("preview").apiVersion(1).build().hasAccessMode());
+        assertTrue(WopRequestOptions.builder().accessMode("  preview  ").apiVersion(1).build().hasAccessMode());
     }
 
     @Test
@@ -83,7 +83,7 @@ class WopRequestOptionsTest {
         assertFalse(WopRequestOptions.builder().readTimeout(1).build().isEmpty());
         assertFalse(WopRequestOptions.builder().requestId("req").build().isEmpty());
         assertFalse(WopRequestOptions.builder().subMchId("PLF-SUB-001").build().isEmpty());
-        assertFalse(WopRequestOptions.builder().accessMode("public").build().isEmpty());
+        assertFalse(WopRequestOptions.builder().accessMode("preview").apiVersion(1).build().isEmpty());
         assertFalse(WopRequestOptions.builder().apiVersion(1).build().isEmpty());
     }
 
@@ -110,17 +110,17 @@ class WopRequestOptionsTest {
     @Test
     void equalsAndHashCodeVaryAccessModeAndApiVersion() {
         WopRequestOptions base = WopRequestOptions.builder()
-                .appKey("a").accessMode("public").apiVersion(1).build();
+                .appKey("a").accessMode("preview").apiVersion(1).build();
         WopRequestOptions same = WopRequestOptions.builder()
-                .appKey("a").accessMode("public").apiVersion(1).build();
+                .appKey("a").accessMode("preview").apiVersion(1).build();
         assertEquals(base, same);
         assertEquals(base.hashCode(), same.hashCode());
+        // 变更 accessMode：preview → 未设置（头缺席）
         assertNotEquals(base, WopRequestOptions.builder()
-                .appKey("a").accessMode("preview").apiVersion(1).build());
+                .appKey("a").apiVersion(1).build());
+        // 变更 apiVersion：1 → 2
         assertNotEquals(base, WopRequestOptions.builder()
-                .appKey("a").accessMode("public").apiVersion(2).build());
-        assertNotEquals(base, WopRequestOptions.builder().appKey("a").apiVersion(1).build());
-        assertNotEquals(base, WopRequestOptions.builder().appKey("a").accessMode("public").build());
+                .appKey("a").accessMode("preview").apiVersion(2).build());
     }
 
     @Test
@@ -298,17 +298,23 @@ class WopRequestOptionsTest {
     }
 
     @Test
-    void accessModeOnlyAcceptsPublicOrPreview() {
-        // 合法值（首尾空白可 trim；大小写敏感）
-        assertEquals("public", WopRequestOptions.builder().accessMode("public").build().resolvedAccessMode());
+    void accessModeOnlyAcceptsPreview() {
+        // 合法值：仅 preview（首尾空白可 trim；大小写敏感）
+        assertEquals("preview", WopRequestOptions.builder().accessMode("preview").apiVersion(1)
+                .build().resolvedAccessMode());
         assertEquals("preview", WopRequestOptions.builder().accessMode("  preview  ").apiVersion(1)
                 .build().resolvedAccessMode());
-        // 非法值：非枚举、大小写错误、哨兵串均构造即失败（configuration）
+        // public 旧值已被拒绝：商户流量由网关分流规则控制，不允许显式指定
+        WopError publicError = assertThrows(WopError.class,
+                () -> WopRequestOptions.builder().accessMode("public").build());
+        assertEquals(WopError.Category.configuration, publicError.category());
+        assertTrue(publicError.getMessage().contains("仅支持 preview"), "Expected enum guard in: " + publicError.getMessage());
+        // 其余非法值：非枚举、大小写错误、哨兵串均构造即失败（configuration）
         for (String bad : new String[]{"prod", "PUBLIC", "Preview", "preview2", "public preview", "1"}) {
             WopError e = assertThrows(WopError.class,
                     () -> WopRequestOptions.builder().accessMode(bad).build());
             assertEquals(WopError.Category.configuration, e.category());
-            assertTrue(e.getMessage().contains("public/preview"), "Expected enum guard in: " + e.getMessage());
+            assertTrue(e.getMessage().contains("仅支持 preview"), "Expected enum guard in: " + e.getMessage());
         }
     }
 
@@ -323,10 +329,9 @@ class WopRequestOptionsTest {
         WopRequestOptions preview = WopRequestOptions.builder().accessMode("preview").apiVersion(2).build();
         assertTrue(preview.hasAccessMode());
         assertTrue(preview.hasApiVersion());
-        // public / 未设置访问模式时不要求版本
-        assertTrue(WopRequestOptions.builder().accessMode("public").build().hasAccessMode());
-        assertFalse(WopRequestOptions.builder().accessMode("public").build().hasApiVersion());
+        // 未设置访问模式时不要求版本（public 已被拒绝，见 accessModeOnlyAcceptsPreview）
         assertFalse(WopRequestOptions.builder().build().hasAccessMode());
+        assertFalse(WopRequestOptions.builder().build().hasApiVersion());
     }
 
     @Test
@@ -349,8 +354,8 @@ class WopRequestOptionsTest {
         assertNull(WopRequestOptions.builder().accessMode("  ").build().resolvedAccessMode());
         assertNull(WopRequestOptions.none().resolvedAccessMode());
         // 原始值保留空白，resolved 去首尾空白
-        assertEquals("  public  ", WopRequestOptions.builder().accessMode("  public  ").build().accessMode());
-        assertEquals("public", WopRequestOptions.builder().accessMode("  public  ").build().resolvedAccessMode());
+        assertEquals("  preview  ", WopRequestOptions.builder().accessMode("  preview  ").apiVersion(1).build().accessMode());
+        assertEquals("preview", WopRequestOptions.builder().accessMode("  preview  ").apiVersion(1).build().resolvedAccessMode());
         // apiVersion：未设置 → null；设置 → 十进制字符串
         assertNull(WopRequestOptions.none().resolvedApiVersion());
         assertNull(WopRequestOptions.builder().build().resolvedApiVersion());
@@ -408,7 +413,7 @@ class WopRequestOptionsTest {
         assertFalse(single(b -> b.serverRoot("https://gw.example.com")).hasInboundOverrides());
         assertFalse(single(b -> b.connectTimeout(1)).hasInboundOverrides());
         assertFalse(single(b -> b.readTimeout(1)).hasInboundOverrides());
-        assertFalse(single(b -> b.accessMode("public")).hasInboundOverrides());
+        assertFalse(single(b -> b.accessMode("preview").apiVersion(1)).hasInboundOverrides());
         assertFalse(single(b -> b.apiVersion(1)).hasInboundOverrides());
         assertFalse(WopRequestOptions.none().hasInboundOverrides());
     }

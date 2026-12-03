@@ -235,18 +235,12 @@ class WopClientBuildRequestTest {
     }
 
     @Test
-    void accessModePublicAloneIsCarriedAndSigned() {
-        WopClient client = fixedClient(NONCE);
-        byte[] body = Codec.utf8("{\"k\":1}");
-        RequestDraft draft = client.buildRequest("POST", "/gateway/order/create", body, SecurityLevel.L0,
-                WopRequestOptions.builder().accessMode("public").build());
-
-        assertEquals("public", draft.headers().get("x-wop-access-mode"));
-        assertNull(draft.headers().get("x-wop-api-version"));
-        SignHeader.Parsed sign = SignHeader.parse(draft.headers().get("x-wop-sign"));
-        assertTrue(sign.signedHeaders().contains("x-wop-access-mode"));
-        assertFalse(sign.signedHeaders().contains("x-wop-api-version"));
-        assertTrue(signatureVerifies(draft, sign, RSA_PUB));
+    void accessModePublicIsRejectedAtBuild() {
+        // public 已被移除：商户流量只能由网关分流规则控制，不允许显式指定版本
+        WopError e = assertThrows(WopError.class,
+                () -> WopRequestOptions.builder().accessMode("public").build());
+        assertEquals(WopError.Category.configuration, e.category());
+        assertTrue(e.getMessage().contains("仅支持 preview"));
     }
 
     @Test

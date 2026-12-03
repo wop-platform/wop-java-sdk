@@ -100,7 +100,7 @@ public final class WopRequestOptions {
 
     /**
      * 灰度发布访问模式：出向写入 {@code x-wop-access-mode} 头并参与签名，
-     * 值仅 public/preview。null/空白 = 未设置（头缺席）。
+     * 值仅 preview（运维预览通道）。null/空白 = 未设置（头缺席，商户流量由网关分流规则控制）。
      */
     public String accessMode() {
         return accessMode;
@@ -197,7 +197,7 @@ public final class WopRequestOptions {
 
     /**
      * 解析后 accessMode 值：null/空白时返回 null（头缺席，AC-20 零回归）；
-     * 有值时返回 trim 后的值（仅 public/preview，在 build 时已校验）。
+     * 有值时返回 trim 后的值（仅 preview，在 build 时已校验）。
      */
     String resolvedAccessMode() {
         if (accessMode == null) {
@@ -330,8 +330,8 @@ public final class WopRequestOptions {
         }
 
         /**
-         * 灰度发布访问模式：出向写入 {@code x-wop-access-mode} 并纳入 signedHeaders，
-         * trim 后仅接受 {@code public}/{@code preview}（大小写敏感）；null/空白 = 未设置（头缺席）。
+         * 灰度发布访问模式（仅运维预览使用）：出向写入 {@code x-wop-access-mode} 并纳入 signedHeaders，
+         * trim 后仅接受 {@code preview}（大小写敏感）；null/空白 = 未设置（头缺席，商户流量由网关分流规则控制）。
          * accessMode=preview 时必须同时设置 {@link #apiVersion(long)}，否则 build 抛配置异常。
          */
         public Builder accessMode(String accessMode) {
@@ -409,7 +409,7 @@ public final class WopRequestOptions {
             }
         }
 
-        /** 访问模式守卫：null/空白 = 未设置；其余 trim 后必须精确为 public/preview（大小写敏感）。 */
+        /** 访问模式守卫：null/空白 = 未设置；其余 trim 后必须精确为 preview（大小写敏感）。 */
         private static void validateAccessMode(String accessMode) {
             if (accessMode == null) {
                 return;
@@ -418,9 +418,9 @@ public final class WopRequestOptions {
             if (trimmed.isEmpty()) {
                 return;
             }
-            if (!"public".equals(trimmed) && !"preview".equals(trimmed)) {
+            if (!"preview".equals(trimmed)) {
                 throw WopError.configuration(
-                        "accessMode 仅支持 public/preview（trim 后大小写敏感）: " + accessMode);
+                        "accessMode 仅支持 preview（运维预览通道）；商户流量由网关分流规则控制: " + accessMode);
             }
         }
 
