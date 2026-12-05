@@ -15,6 +15,9 @@ pre-commit:
     # spec 条款↔测试反向核对: 提交含 spec*.md 时验证条款均有测试（有 spec 变更才触发）
     spec-check:
       run: bash .lefthook/spec-check.sh {staged_files}
+    # 注释棘轮: 注释行数只降不升 (规范 08 §0; 基线 .lefthook/comment-baseline.json 是全树重算的单文件, merge 后漂移由 post-merge 重算)
+    comment-gate:
+      run: python3 .lefthook/comment-gate.py check --repo . --baseline .lefthook/comment-baseline.json {staged_files}
 
 pre-push:
   commands:
@@ -32,3 +35,8 @@ pre-push:
     # CodeRabbit 建议性评审: 仓库 opt-in（.coderabbit.yaml 存在）才启用，push 前 --light 评审已提交变更（不拦 push）
     coderabbit-gate:
       run: bash .lefthook/coderabbit-gate.sh {push_files}
+
+post-merge:
+  commands:
+    comment-sync:
+      run: python3 .lefthook/comment-gate.py sync --repo . --baseline .lefthook/comment-baseline.json

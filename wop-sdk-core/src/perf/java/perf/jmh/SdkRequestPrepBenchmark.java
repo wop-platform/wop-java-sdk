@@ -24,8 +24,6 @@ import java.util.concurrent.TimeUnit;
  * 成对方法在同一 fork 内交替采样：一侧是当前生产实现，另一侧是候选改法。
  * 用途是给「要不要改」提供同运行对照读数，本基准不改生产代码。
  *
- * @author perf-sdk
- * @date 2026-11-23
  */
 @BenchmarkMode(Mode.AverageTime)
 @OutputTimeUnit(TimeUnit.NANOSECONDS)
