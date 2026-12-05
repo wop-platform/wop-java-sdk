@@ -1,8 +1,9 @@
 {
-  "anchor": "fe6fed1e4",
+  "anchor": "62e7c6270",
   "files": {
-    ".lefthook/comment-gate.py": "b347df3844d8dc131ba5709079ae52be04fdcffc8ce1c1bb960a2f15e10f5202",
+    ".lefthook/comment-gate.py": "0552b41375f3dfe03c93841db82f02f12ba729ac2b636c4949c333ba1a36dba8",
     ".lefthook/mutation-gate.sh": "5c1ac799a5a9a47acf7006f36f7f03c0ab257f77c9e69dbc704669d8fcc650bf",
+    ".lefthook/workspaces-guard.sh": "48a325e4bdc8378b27df5995ec398207b521e876336eaa4a5f76a153255fe22c",
     "stryker.config.json": "73fdf767c577561a16efcfa505ca73edaab2e72d31201c5c7a2733ebcbd133ac"
   }
 }
