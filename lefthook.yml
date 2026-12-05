@@ -31,7 +31,10 @@ pre-push:
       run: bash .lefthook/sourcery-gate.sh {push_files}
     # 变异分红线: src/main 生产代码变更时按模块跑 PIT（阈值见各模块 pom mutationThreshold，无 pitest 配置则提示跳过）
     mutation-gate:
-      run: bash .lefthook/mutation-gate.sh {push_files}
+      use_stdin: true
+      # 删除防护极性契约: guard 0=纯删除推送→短路跳过门禁(awesome-factory 既定语义);
+      # guard 1=正常推送/读取异常(fail-open)→|| 落本门禁, 退出码即 job 退出码
+      run: bash .lefthook/pre-push-delete-guard.sh || bash .lefthook/mutation-gate.sh
     # CodeRabbit 建议性评审: 仓库 opt-in（.coderabbit.yaml 存在）才启用，push 前 --light 评审已提交变更（不拦 push）
     coderabbit-gate:
       run: bash .lefthook/coderabbit-gate.sh {push_files}
