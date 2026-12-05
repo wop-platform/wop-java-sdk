@@ -47,8 +47,11 @@ jobs:
           BASE="${{ github.event.pull_request.base.ref }}"
           [ -z "$BASE" ] && BASE="${{ github.event.repository.default_branch }}"
           git fetch origin "$BASE" --quiet
+          # .lefthook/ 是上游分发面不审判（与 tools/git/lefthook/sourcery-gate.sh 同策略：
+          # 真源已过 factory 同名闸，消费仓阈值差异不得逼出下游补丁）
           FILES=$(git diff --name-only "origin/$BASE...HEAD" \
-            | grep -E '\.(py|go|java|cs|php|ts|js)$' || true)
+            | grep -E '\.(py|go|java|cs|php|ts|js)$' \
+            | grep -v '^\.lefthook/' || true)
           if [ -z "$FILES" ]; then
             echo "无语言文件变更，gate 通过。"
             exit 0
