@@ -35,7 +35,7 @@
   "docstring_gate_cmd": "scripts/docstring_gate.py",
   "pr_review_skills": [],
   "port_point": "55f72d53",
-  "upstream_repo": "im47cn/awesome-rules",
-  "upstream_path": "~/sources/awesome-rules",
+  "upstream_repo": "im47cn/awesome-factory",
+  "upstream_path": "~/sources/awesome-factory",
   "feedback_branch_prefix": "feedback/wop-java-sdk"
 }
