@@ -646,7 +646,8 @@ public final class WopClient {
             return this;
         }
 
-        /** 主网关根地址（HTTPS 绝对 URL，含 context-path；设置后走 {@link #fromConfig} 路径，K11）。 */
+        /** 主网关根地址（HTTPS 绝对 URL，含 context-path；回环主机 localhost / 127.0.0.1 / [::1] 允许 http；
+         *  设置后走 {@link #fromConfig} 路径，K11）。 */
         public Builder serverRoot(String serverRoot) {
             this.serverRoot = serverRoot;
             return this;

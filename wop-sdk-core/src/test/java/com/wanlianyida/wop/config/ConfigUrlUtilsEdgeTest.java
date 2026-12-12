@@ -29,6 +29,28 @@ class ConfigUrlUtilsEdgeTest {
                 .contains("serverRoot 须为 HTTPS 绝对 URL"));
         assertTrue(urlError("/gateway", "serverRoot").getMessage()
                 .contains("serverRoot 须为 HTTPS 绝对 URL"));
+        assertTrue(urlError("ftp://gw.example.com/gateway", "serverRoot").getMessage()
+                .contains("serverRoot 须为 HTTPS 绝对 URL"));
+        // 明文只对三个规范回环写法放行；其它回环变体与非回环主机一律按公网处理
+        assertTrue(urlError("http://localhost./gateway", "serverRoot").getMessage()
+                .contains("serverRoot 须为 HTTPS 绝对 URL"));
+        assertTrue(urlError("http://127.0.0.2/gateway", "serverRoot").getMessage()
+                .contains("serverRoot 须为 HTTPS 绝对 URL"));
+        assertTrue(urlError("http://127.1/gateway", "serverRoot").getMessage()
+                .contains("serverRoot 须为 HTTPS 绝对 URL"));
+        assertTrue(urlError("http://[::2]/gateway", "serverRoot").getMessage()
+                .contains("serverRoot 须为 HTTPS 绝对 URL"));
+        assertTrue(urlError("http://[0:0:0:0:0:0:0:1]/gateway", "serverRoot").getMessage()
+                .contains("serverRoot 须为 HTTPS 绝对 URL"));
+        assertTrue(urlError("http://[::ffff:127.0.0.1]/gateway", "serverRoot").getMessage()
+                .contains("serverRoot 须为 HTTPS 绝对 URL"));
+        // http 但无 authority（host 为 null）→ 不是回环主机，按公网拒
+        assertTrue(urlError("http:///gateway", "serverRoot").getMessage()
+                .contains("serverRoot 须为 HTTPS 绝对 URL"));
+        assertTrue(urlError("http://localhost:8080/gw?q=1", "serverRoot").getMessage()
+                .contains("serverRoot 不得含 query 或 fragment"));
+        assertTrue(urlError("http://user:pw@localhost/gateway", "serverRoot").getMessage()
+                .contains("serverRoot 不得含 user-info"));
         assertTrue(urlError("https://gw.example.com/gateway?q=1", "backupServerRoots[0]").getMessage()
                 .contains("backupServerRoots[0] 不得含 query 或 fragment"));
         assertTrue(urlError("https://gw.example.com/gateway#f", "serverRoot").getMessage()
@@ -52,6 +74,15 @@ class ConfigUrlUtilsEdgeTest {
         // 空 user-info（"@" 存在但无凭证）→ 不视为携带凭证，正常归一化
         assertEquals("https://gw.example.com/gateway",
                 ConfigUrlUtils.validateGatewayUrl("https://@gw.example.com/gateway", "serverRoot"));
+        // 明文回环：scheme 原样保留（不归一成 https），端口与 context-path 一并保留
+        assertEquals("http://localhost:8080/gateway",
+                ConfigUrlUtils.validateGatewayUrl("http://localhost:8080/gateway", "serverRoot"));
+        assertEquals("http://127.0.0.1:8080/gateway",
+                ConfigUrlUtils.validateGatewayUrl("HTTP://127.0.0.1:8080/gateway", "serverRoot"));
+        assertEquals("http://[::1]:8080/gateway",
+                ConfigUrlUtils.validateGatewayUrl("http://[::1]:8080/gateway", "serverRoot"));
+        assertEquals("http://localhost",
+                ConfigUrlUtils.validateGatewayUrl("http://localhost/", "serverRoot"));
     }
 
     @Test
