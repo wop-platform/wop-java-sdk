@@ -17,7 +17,7 @@ wire byte formats.
 | Module | Description |
 |--------|-------------|
 | `wop-sdk-core` | Protocol core: suite parsing, canonicalRequest, `x-wop-sign` sign/verify, `x-wop-content-digest`, L2 digital envelope, F6 verification order, I7 error obfuscation; hosts the `Transport` abstraction |
-| `wop-sdk-jackson` | Jackson `BodyEncoder` adapter: DTO / Map / List encoded to UTF-8 JSON (jackson-databind dependency is `provided`; bring your own version) |
+| `wop-sdk-jackson` | Jackson `BodyEncoder` adapter: DTO / Map / List encoded to UTF-8 JSON (jackson-databind dependency is `provided`; bring your own version; the default mapper encodes decimals and date-times per the platform contract) |
 | `wop-sdk-okhttp` | OkHttp adapter (okhttp dependency is `provided`; bring your own version) |
 | `wop-sdk-jdkhttp` | `HttpURLConnection` adapter (zero extra dependencies, Java 8 floor; standard methods only — PATCH and other extension methods are rejected, see module javadoc) |
 | `wop-sdk-unirest` | Kong Unirest 4.x adapter (unirest-java-core dependency is `provided`; bring your own version) |
@@ -117,21 +117,56 @@ object is encoded to UTF-8 JSON by the `BodyEncoder`, and both the digest and L2
 encoded bytes.
 
 ```java
-// Discovered via ServiceLoader when wop-sdk-jackson is on the classpath; a custom mapper can be injected
+// Discovered via ServiceLoader when wop-sdk-jackson is on the classpath
 WopClient client = WopClient.builder()
         .appKey("app_001").suite("WOP-RSA2048-SHA256")
         .merchantPrivateKey(merchantPrivateKey).platformPublicKey(platformPublicKey)
-        .bodyEncoder(new JacksonBodyEncoder(new ObjectMapper()))  // optional
+        .bodyEncoder(new JacksonBodyEncoder())  // optional
         .build();
 
 OrderCreateBody dto = new OrderCreateBody("W1", 100);
 RequestDraft draft = client.buildRequest("POST", "/gateway/order/create", dto, SecurityLevel.L0);
 ```
 
+### Default Encoding Rules
+
+`new JacksonBodyEncoder()` uses the default mapper. The default mapper encodes the types in the table below per the
+platform contract (wop-specs appendix O6); every other type keeps Jackson's default behavior.
+
+| Type | Wire form |
+|---|---|
+| `BigDecimal` | JSON number with the original digits and no exponent: `1.10`, `0.0000001`; `1E+21` is written as `1000000000000000000000` |
+| `float` / `double` | Java's shortest round-trip form, unchanged, exponent allowed |
+| `LocalDateTime`, `LocalDate`, `Instant`, `OffsetDateTime`, `ZonedDateTime`, `java.util.Date` | `yyyy-MM-dd HH:mm:ss`; a non-zero sub-second appends `.SSS` with finer digits truncated; values with a zone are converted to the +08:00 wall clock; `LocalDate` is `yyyy-MM-dd` |
+| `NaN`, `+Infinity`, `-Infinity` | Encoding fails |
+| lambdas, method references, dynamic proxies, `AutoCloseable` types, circular references, other java.time types (`LocalTime`, `Duration`, ...) | Encoding fails |
+
+- The date-time types and `BigDecimal` in the table above produce the same text when used as Map keys.
+- The result does not depend on the JVM default time zone or locale.
+- The java.time types above ignore `@JsonFormat`; `@JsonFormat` on `java.util.Date` (`pattern`, `timezone`, `shape`) keeps working.
+
+### Taking Over with a Custom Mapper
+
+Inject your own mapper when you need other serialization settings. The SDK never changes the injected mapper; it decides
+the wire bytes and which values fail to encode.
+
+```java
+ObjectMapper mapper = new ObjectMapper().registerModule(new JavaTimeModule());  // jackson-datatype-jsr310 is yours to provide
+WopClient client = WopClient.builder()
+        .appKey("app_001").suite("WOP-RSA2048-SHA256")
+        .merchantPrivateKey(merchantPrivateKey).platformPublicKey(platformPublicKey)
+        .bodyEncoder(new JacksonBodyEncoder(mapper))
+        .build();
+```
+
 Encoding failures (circular references, non-serializable types) throw `WopError`
 (`category=configuration`, cause chain preserved) before signing and before any network IO. An object
 body with no `BodyEncoder` on the classpath throws `WopError` naming the `wop-sdk-jackson` module;
 the SDK never falls back to `toString()`.
+
+`wop-sdk-jackson` is built and tested with Jackson 2.18.11; `jackson-databind` is yours to provide. The default
+encoding rules also pass every test on Jackson 2.16.1, 2.17.2, 2.19.4, 2.21.4 and 2.22.3. Below Jackson 2.16 a
+self-referencing array or Map throws `StackOverflowError`, not `WopError`.
 
 ## Key Preparation (D12 distribution contract)
 

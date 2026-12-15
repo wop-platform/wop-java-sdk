@@ -17,7 +17,7 @@ WOP 网关商户侧官方 Java 客户端：封装协议核心（签名 / 摘要 
 | 模块 | 说明 |
 |------|------|
 | `wop-sdk-core` | 协议核心：套件解析、canonicalRequest、`x-wop-sign` 加验签、`x-wop-content-digest`、L2 数字信封、F6 校验顺序、I7 错误模糊化；含 `Transport` 抽象 |
-| `wop-sdk-jackson` | Jackson `BodyEncoder` 适配器：DTO / Map / List 编码为 UTF-8 JSON（jackson-databind 依赖 `provided`，商户自带版本） |
+| `wop-sdk-jackson` | Jackson `BodyEncoder` 适配器：DTO / Map / List 编码为 UTF-8 JSON（jackson-databind 依赖 `provided`，商户自带版本；默认 mapper 按平台契约编码十进制与日期时间） |
 | `wop-sdk-okhttp` | OkHttp 适配器（okhttp 依赖 `provided`，商户自带版本） |
 | `wop-sdk-jdkhttp` | `HttpURLConnection` 适配器（零额外依赖、Java 8 floor；仅标准方法集，PATCH 等扩展方法见模块 javadoc） |
 | `wop-sdk-unirest` | Kong Unirest 4.x 适配器（unirest-java-core 依赖 `provided`，商户自带版本；运行时要求 Java 11+，上游 4.x 字节码 major 55） |
@@ -159,20 +159,54 @@ if (result.ok()) {
 `BodyEncoder` 编码为 UTF-8 JSON，digest 与 L2 加密覆盖编码后的字节。
 
 ```java
-// classpath 上有 wop-sdk-jackson 时经 ServiceLoader 自动发现；也可显式注入自定义 mapper
+// classpath 上有 wop-sdk-jackson 时经 ServiceLoader 自动发现
 WopClient client = WopClient.builder()
         .appKey("app_001").suite("WOP-RSA2048-SHA256")
         .merchantPrivateKey(merchantPrivateKey).platformPublicKey(platformPublicKey)
-        .bodyEncoder(new JacksonBodyEncoder(new ObjectMapper()))  // 可选
+        .bodyEncoder(new JacksonBodyEncoder())  // 可选
         .build();
 
 OrderCreateBody dto = new OrderCreateBody("W1", 100);
 RequestDraft draft = client.buildRequest("POST", "/gateway/order/create", dto, SecurityLevel.L0);
 ```
 
+### 默认编码规则
+
+`new JacksonBodyEncoder()` 使用默认 mapper。默认 mapper 按平台契约（wop-specs 附录 O6）编码下表各类型，
+其余类型与 Jackson 默认行为一致。
+
+| 类型 | 线上形态 |
+|---|---|
+| `BigDecimal` | 原 digits 的 JSON number，不带指数：`1.10`、`0.0000001`；`1E+21` 输出 `1000000000000000000000` |
+| `float` / `double` | Java 最短往返表示，不改写，可以带指数 |
+| `LocalDateTime`、`LocalDate`、`Instant`、`OffsetDateTime`、`ZonedDateTime`、`java.util.Date` | `yyyy-MM-dd HH:mm:ss`；亚秒非零时追加 `.SSS`，更细部分截断；带时区的值换算到 +08:00 墙钟；`LocalDate` 为 `yyyy-MM-dd` |
+| `NaN`、`+Infinity`、`-Infinity` | 编码失败 |
+| lambda、方法引用、动态代理、`AutoCloseable` 类型、循环引用、其余 java.time 类型（`LocalTime`、`Duration` 等） | 编码失败 |
+
+- 上表的日期时间类型与 `BigDecimal` 作 Map 键时输出同一文本。
+- 结果不随 JVM 默认时区与地区变化。
+- 上表的 java.time 类型忽略 `@JsonFormat`；`java.util.Date` 上的 `@JsonFormat`（`pattern`、`timezone`、`shape`）照常生效。
+
+### 自定义 mapper 接管
+
+需要其他序列化配置时注入自己的 mapper。SDK 不改动注入的 mapper；线上字节与哪些值编码失败由该 mapper 决定。
+
+```java
+ObjectMapper mapper = new ObjectMapper().registerModule(new JavaTimeModule());  // jackson-datatype-jsr310 由商户自带
+WopClient client = WopClient.builder()
+        .appKey("app_001").suite("WOP-RSA2048-SHA256")
+        .merchantPrivateKey(merchantPrivateKey).platformPublicKey(platformPublicKey)
+        .bodyEncoder(new JacksonBodyEncoder(mapper))
+        .build();
+```
+
 编码失败（循环引用、不可序列化类型）在签名与任何网络 IO 之前抛 `WopError`（`category=configuration`，保留原因链）；
 classpath 无 `BodyEncoder` 且 body 为对象时同样抛 `WopError` 并指明需引入 `wop-sdk-jackson`，
 绝不回退 `toString()`。
+
+`wop-sdk-jackson` 以 Jackson 2.18.11 构建与测试，`jackson-databind` 由商户自带。默认编码规则另在 Jackson
+2.16.1、2.17.2、2.19.4、2.21.4、2.22.3 上通过全部用例。Jackson 低于 2.16 时，自引用的数组与 Map 抛
+`StackOverflowError`，不是 `WopError`。
 
 ## 密钥准备（D12 分发契约）
 
