@@ -92,7 +92,7 @@ mvn dependency:get -Dartifact=com.wanlianyida:wop-sdk-core:0.1.0
 ## 4. 发版后例行事项
 
 ```bash
-# 工作版本滚动（四 pom 同步）
+# 工作版本滚动（五模块 pom 同步：core / jackson / okhttp / jdkhttp / unirest）
 mvn versions:set -DnewVersion=0.1.1-SNAPSHOT
 git commit -am "chore: bump version to 0.1.1-SNAPSHOT"
 ```

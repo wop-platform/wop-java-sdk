@@ -17,6 +17,7 @@ wire byte formats.
 | Module | Description |
 |--------|-------------|
 | `wop-sdk-core` | Protocol core: suite parsing, canonicalRequest, `x-wop-sign` sign/verify, `x-wop-content-digest`, L2 digital envelope, F6 verification order, I7 error obfuscation; hosts the `Transport` abstraction |
+| `wop-sdk-jackson` | Jackson `BodyEncoder` adapter: DTO / Map / List encoded to UTF-8 JSON (jackson-databind dependency is `provided`; bring your own version) |
 | `wop-sdk-okhttp` | OkHttp adapter (okhttp dependency is `provided`; bring your own version) |
 | `wop-sdk-jdkhttp` | `HttpURLConnection` adapter (zero extra dependencies, Java 8 floor; standard methods only — PATCH and other extension methods are rejected, see module javadoc) |
 | `wop-sdk-unirest` | Kong Unirest 4.x adapter (unirest-java-core dependency is `provided`; bring your own version) |
@@ -50,6 +51,14 @@ Supported suites: `WOP-RSA2048-SHA256` / `WOP-RSA3072-SHA256` / `WOP-RSA4096-SHA
 <dependency>
   <groupId>com.wanlianyida</groupId>
   <artifactId>wop-sdk-unirest</artifactId>
+  <version>0.3.0</version>
+</dependency>
+
+<!-- Optional: encoder needed only when passing a DTO as the body (jackson-databind dependency is provided; bring your own version).
+     byte[] / String / null bodies do not need it -->
+<dependency>
+  <groupId>com.wanlianyida</groupId>
+  <artifactId>wop-sdk-jackson</artifactId>
   <version>0.3.0</version>
 </dependency>
 ```
@@ -99,6 +108,29 @@ the gateway must run the ISV D-13 build with the gray gate open for the app; unt
 ignored by the gateway and the request runs under the app's own identity — do not enable it early.
 Omitting it keeps the app's own identity: the header is absent and behavior is byte-identical to
 earlier versions.
+
+## Passing a DTO as the Body (no manual `getBytes`)
+
+The `Object` overloads of `buildRequest` / `execute` normalize three ways: `null` means no body (D2);
+`byte[]` and `String` go on the wire verbatim (String as UTF-8, **not** JSON-quoted); every other
+object is encoded to UTF-8 JSON by the `BodyEncoder`, and both the digest and L2 encryption cover the
+encoded bytes.
+
+```java
+// Discovered via ServiceLoader when wop-sdk-jackson is on the classpath; a custom mapper can be injected
+WopClient client = WopClient.builder()
+        .appKey("app_001").suite("WOP-RSA2048-SHA256")
+        .merchantPrivateKey(merchantPrivateKey).platformPublicKey(platformPublicKey)
+        .bodyEncoder(new JacksonBodyEncoder(new ObjectMapper()))  // optional
+        .build();
+
+OrderCreateBody dto = new OrderCreateBody("W1", 100);
+RequestDraft draft = client.buildRequest("POST", "/gateway/order/create", dto, SecurityLevel.L0);
+```
+
+Encoding failures (circular references, non-serializable types) throw `WopSdkException` before
+signing and before any network IO. An object body with no `BodyEncoder` on the classpath throws
+`WopSdkException` naming the `wop-sdk-jackson` module; the SDK never falls back to `toString()`.
 
 ## Key Preparation (D12 distribution contract)
 

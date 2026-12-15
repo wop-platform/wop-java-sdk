@@ -115,6 +115,8 @@
 "wop-sdk-core/src/test/java/com/wanlianyida/wop/crypto/strategies/MessageEncryptVectorTest.java": 10,
 "wop-sdk-core/src/test/java/com/wanlianyida/wop/crypto/strategies/MutationKillStrategyGuardTest.java": 11,
 "wop-sdk-core/src/test/java/com/wanlianyida/wop/crypto/strategies/StrategyValueSemanticsTest.java": 4,
+"wop-sdk-jackson/src/main/java/com/wanlianyida/wop/jackson/JacksonBodyEncoder.java": 12,
+"wop-sdk-jackson/src/test/java/com/wanlianyida/wop/jackson/JacksonBodyEncoderTest.java": 7,
 "wop-sdk-jdkhttp/src/main/java/com/wanlianyida/wop/jdkhttp/JdkHttpTransport.java": 44,
 "wop-sdk-jdkhttp/src/main/java/com/wanlianyida/wop/jdkhttp/JdkHttpTransportFactory.java": 6,
 "wop-sdk-jdkhttp/src/test/java/com/wanlianyida/wop/jdkhttp/JdkHttpTransportFactoryTest.java": 5,
