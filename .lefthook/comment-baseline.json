@@ -1,5 +1,6 @@
 {
 "files": {
+"wop-sdk-core/src/main/java/com/wanlianyida/wop/BodyEncoder.java": 18,
 "wop-sdk-core/src/main/java/com/wanlianyida/wop/FailoverTransport.java": 9,
 "wop-sdk-core/src/main/java/com/wanlianyida/wop/RequestDraft.java": 15,
 "wop-sdk-core/src/main/java/com/wanlianyida/wop/SecurityLevel.java": 1,
@@ -8,7 +9,7 @@
 "wop-sdk-core/src/main/java/com/wanlianyida/wop/TransportFactory.java": 29,
 "wop-sdk-core/src/main/java/com/wanlianyida/wop/TransportResponse.java": 12,
 "wop-sdk-core/src/main/java/com/wanlianyida/wop/VerifyResult.java": 25,
-"wop-sdk-core/src/main/java/com/wanlianyida/wop/WopClient.java": 96,
+"wop-sdk-core/src/main/java/com/wanlianyida/wop/WopClient.java": 108,
 "wop-sdk-core/src/main/java/com/wanlianyida/wop/WopError.java": 21,
 "wop-sdk-core/src/main/java/com/wanlianyida/wop/WopGatewayResponseException.java": 5,
 "wop-sdk-core/src/main/java/com/wanlianyida/wop/WopRequestOptions.java": 59,
@@ -68,6 +69,7 @@
 "wop-sdk-core/src/test/java/com/wanlianyida/wop/TransportFactoryDiscoveryTest.java": 20,
 "wop-sdk-core/src/test/java/com/wanlianyida/wop/ValueSemanticsTest.java": 7,
 "wop-sdk-core/src/test/java/com/wanlianyida/wop/VerifyResultRecordTest.java": 15,
+"wop-sdk-core/src/test/java/com/wanlianyida/wop/WopClientBodyTest.java": 7,
 "wop-sdk-core/src/test/java/com/wanlianyida/wop/WopClientBuildRequestTest.java": 49,
 "wop-sdk-core/src/test/java/com/wanlianyida/wop/WopClientConfigSpecTest.java": 6,
 "wop-sdk-core/src/test/java/com/wanlianyida/wop/WopClientEdgeTest.java": 10,

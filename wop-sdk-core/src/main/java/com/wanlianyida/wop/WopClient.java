@@ -84,6 +84,7 @@ public final class WopClient {
     /** 附录 I/I3：缺省 requestId 生成器（商户未传时每次请求生成）。 */
     private final Supplier<String> requestIdGen;
     private final SecureRandom random;
+    private final BodyEncoder bodyEncoder;
 
     /** 出向日志（附录 I/I3 日志义务）：JUL 零依赖，INFO 级打印最终透传头值。 */
     private static final java.util.logging.Logger OUT_LOG =
@@ -91,23 +92,23 @@ public final class WopClient {
 
     /** 测试便捷构造（随机源退默认 CSPRNG）。 */
     WopClient(Config config, LongSupplier clock, Supplier<String> nonceGen) {
-        this(config, null, null, clock, nonceGen, null, new SecureRandom());
+        this(config, null, null, clock, nonceGen, null, new SecureRandom(), null);
     }
 
     /** 全量确定性钩子（interop 联调合同）：时钟/nonce/随机源可注入；生产走 Builder 默认 CSPRNG。 */
     WopClient(Config config, LongSupplier clock, Supplier<String> nonceGen, SecureRandom random) {
-        this(config, null, null, clock, nonceGen, null, random);
+        this(config, null, null, clock, nonceGen, null, random, null);
     }
 
     /** 全量确定性钩子 + 附录 I/I3 注入锚：缺省 requestId 生成器与 clock/nonce 同级可注入。 */
     WopClient(Config config, LongSupplier clock, Supplier<String> nonceGen,
               Supplier<String> requestIdGen, SecureRandom random) {
-        this(config, null, null, clock, nonceGen, requestIdGen, random);
+        this(config, null, null, clock, nonceGen, requestIdGen, random, null);
     }
 
     private WopClient(Config config, WopSdkConfig sdkConfig, Transport transport,
                       LongSupplier clock, Supplier<String> nonceGen, Supplier<String> requestIdGen,
-                      SecureRandom random) {
+                      SecureRandom random, BodyEncoder bodyEncoder) {
         this.config = config;
         this.sdkConfig = sdkConfig;
         this.defaultRequestContext = sdkConfig == null
@@ -121,6 +122,7 @@ public final class WopClient {
         this.nonceGen = nonceGen;
         this.requestIdGen = requestIdGen != null ? requestIdGen : defaultRequestIdSupplier();
         this.random = random;
+        this.bodyEncoder = bodyEncoder;
     }
 
     /** 缺省 requestId 生成器（附录 I/I3）：UUID 去连字符，小写 32 位 hex（v4 语义）。 */
@@ -149,6 +151,10 @@ public final class WopClient {
 
     /** 显式配置构造（不进默认实例缓存，K11）。 */
     public static WopClient fromConfig(WopSdkConfig config) {
+        return fromConfig(config, null);
+    }
+
+    private static WopClient fromConfig(WopSdkConfig config, BodyEncoder bodyEncoder) {
         Objects.requireNonNull(config, "config");
         Transport resolvedTransport = config.transport();
         if (resolvedTransport == null) {
@@ -161,7 +167,7 @@ public final class WopClient {
                 config.platformPublicKey(),
                 config.expiredSeconds());
         return new WopClient(clientConfig, config, resolvedTransport,
-                System::currentTimeMillis, defaultNonceSupplier(), null, new SecureRandom());
+                System::currentTimeMillis, defaultNonceSupplier(), null, new SecureRandom(), bodyEncoder);
     }
 
     /** 丢弃默认实例与初始化状态（轮换须先 {@link WopSdkConfigLoader#clearCache()}，K26）。 */
@@ -197,6 +203,20 @@ public final class WopClient {
         Transport sending = new FailoverTransport(transport, ctx);
         TransportResponse response = sending.send(draft, ctx.toTransportCall());
         return finishExecute(response, draft, ctx.inbound());
+    }
+
+    /**
+     * 一站式：body 传 DTO / Map / List 等对象，SDK 本地编码为线上字节后进入同一签名/摘要/加密链路。
+     * null 按无 body（D2）；byte[] 与 String 按原文发送，不包装 JSON。
+     */
+    public VerifyResult execute(String method, String path, Object body, SecurityLevel level) {
+        return execute(method, path, wireBytes(body), level);
+    }
+
+    /** 带请求级覆盖的一站式入口（Object body 重载）。 */
+    public VerifyResult execute(String method, String path, Object body, SecurityLevel level,
+                                WopRequestOptions options) {
+        return execute(method, path, wireBytes(body), level, options);
     }
 
     private VerifyResult finishExecute(TransportResponse response, RequestDraft draft,
@@ -237,6 +257,43 @@ public final class WopClient {
         return buildRequestInternal(method, path, body, level,
                 options.hasConfigOverrides() ? resolveContext(options).outbound() : null,
                 options.resolvedRequestId(), options.resolvedSubMchId());
+    }
+
+    /**
+     * 构造请求草稿（Object body 重载）：对象先编码为线上字节，再进入出向链路。
+     * null 按无 body（D2）；byte[] 与 String 按原文发送，不包装 JSON。
+     */
+    public RequestDraft buildRequest(String method, String path, Object body, SecurityLevel level) {
+        return buildRequest(method, path, wireBytes(body), level);
+    }
+
+    /** 带请求级覆盖的 Object body 出向构造（K24）。 */
+    public RequestDraft buildRequest(String method, String path, Object body, SecurityLevel level,
+                                     WopRequestOptions options) {
+        return buildRequest(method, path, wireBytes(body), level, options);
+    }
+
+    /** body 归一：null / byte[] / String 为原文语义，其余对象交给 {@link BodyEncoder}。 */
+    private byte[] wireBytes(Object body) {
+        if (body == null) {
+            return null;
+        }
+        if (body instanceof byte[]) {
+            return (byte[]) body;
+        }
+        if (body instanceof String) {
+            return ((String) body).getBytes(StandardCharsets.UTF_8);
+        }
+        BodyEncoder encoder = bodyEncoder;
+        if (encoder == null) {
+            throw new WopSdkException("请求 body 为对象，但未配置 BodyEncoder：请引入 wop-sdk-jackson 模块"
+                    + "（META-INF/services/com.wanlianyida.wop.BodyEncoder），或经 WopClient.Builder.bodyEncoder 显式指定");
+        }
+        try {
+            return encoder.encode(body);
+        } catch (Exception e) {
+            throw new WopSdkException("请求 body 编码失败: " + e, e);
+        }
     }
 
     private RequestDraft buildRequestInternal(String method, String path, byte[] body, SecurityLevel level,
@@ -615,6 +672,7 @@ public final class WopClient {
         private List<String> backupServerRoots = Collections.emptyList();
         private HttpClientSettings httpClient = HttpClientSettings.defaults();
         private Transport transport;
+        private BodyEncoder bodyEncoder;
 
         /** 商户 appKey（x-wop-appkey，必填）。 */
         public Builder appKey(String appKey) {
@@ -671,6 +729,12 @@ public final class WopClient {
             return this;
         }
 
+        /** 请求 body 编码器；未设置时对象 body 无编码器可用（byte[] / String / null 不受影响）。 */
+        public Builder bodyEncoder(BodyEncoder bodyEncoder) {
+            this.bodyEncoder = bodyEncoder;
+            return this;
+        }
+
         /** 构造客户端：必填项与套件 fail-fast 校验，密钥按套件族即时解析（非法抛 {@link WopError}，configuration 类）。 */
         public WopClient build() {
             if (appKey == null || appKey.trim().isEmpty()) {
@@ -706,10 +770,11 @@ public final class WopClient {
                         .httpClient(httpClient)
                         .transport(transport)
                         .build();
-                return fromConfig(config);
+                return fromConfig(config, bodyEncoder);
             }
             return new WopClient(new Config(appKey, parsed, merchantPrivateKey, platformPublicKey, expiredSeconds),
-                    System::currentTimeMillis, defaultNonceSupplier());
+                    null, null, System::currentTimeMillis, defaultNonceSupplier(), null, new SecureRandom(),
+                    bodyEncoder);
         }
     }
 
