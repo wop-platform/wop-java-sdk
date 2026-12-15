@@ -35,10 +35,13 @@
 ClassLoader 优先，零 factory 时回退定义类加载器；恰一即用，零个与多个均 fail-fast）。
 适配器 → core 是唯一合法依赖方向，故 core 不能反向 `new` 适配器实现。
 
-- classpath 无 `BodyEncoder` 而 body 为对象：抛既有 `WopSdkException`，消息指明需引入
+- classpath 无 `BodyEncoder` 而 body 为对象：抛既有 `WopError`（`category=configuration`），消息指明需引入
   `wop-sdk-jackson` 模块；绝不回退 `toString()`（会静默产出错误报文）。
-- 编码失败（循环引用、不可序列化类型）：在签名与任何网络 IO 之前抛 `WopSdkException` 并保留原因。
+- 编码失败（循环引用、不可序列化类型）：在签名与任何网络 IO 之前抛 `WopError`（`category=configuration`）并保留原因。
 - 多个 `BodyEncoder` 并存：fail-fast 并列出全部实现类名，逃生口是 `Builder.bodyEncoder` 显式指定。
+
+出向本地错误统一用 `WopError` 而非 `WopSdkException`：`WopError.Category` 是跨语言闭集，商户按
+`category` 编程；同构先例是 `TransportFactory` 的 SPI 发现失败。`WopSdkException` 仍只用于传输层。
 
 `WopClient` 在 `Builder` 未注入编码器时惰性发现并缓存（`volatile` 字段），
 因此不带编码器构造的 client 在 classpath 后续出现适配器时仍可用。
@@ -65,7 +68,8 @@ JSON 等于输入对象；`@JsonProperty` 改名字段（非空值）生效；St
 ### 2. 发现与隔离（`BodyEncoderDiscoveryTest`）
 
 用独立 `URLClassLoader` 构造零实现、单实现、多实现、损坏注册四种 classpath，
-断言零实现报错文案含 `wop-sdk-jackson`、多实现列出全部类名、损坏注册包装为 `WopSdkException`。
+断言零实现报错文案含 `wop-sdk-jackson`、多实现列出全部类名、损坏注册保留原因为 cause，
+四态均断言 `category == configuration`。
 
 ### 3. Jackson 适配器（`wop-sdk-jackson`）
 

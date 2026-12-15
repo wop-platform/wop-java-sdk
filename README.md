@@ -170,8 +170,8 @@ OrderCreateBody dto = new OrderCreateBody("W1", 100);
 RequestDraft draft = client.buildRequest("POST", "/gateway/order/create", dto, SecurityLevel.L0);
 ```
 
-编码失败（循环引用、不可序列化类型）在签名与任何网络 IO 之前抛 `WopSdkException`；
-classpath 无 `BodyEncoder` 且 body 为对象时同样抛 `WopSdkException` 并指明需引入 `wop-sdk-jackson`，
+编码失败（循环引用、不可序列化类型）在签名与任何网络 IO 之前抛 `WopError`（`category=configuration`，保留原因链）；
+classpath 无 `BodyEncoder` 且 body 为对象时同样抛 `WopError` 并指明需引入 `wop-sdk-jackson`，
 绝不回退 `toString()`。
 
 ## 密钥准备（D12 分发契约）
@@ -216,7 +216,7 @@ MGF1-SHA-1 陷阱、SM2 C1C3C2 解密与 C1C2C3 拒收、DEK 载荷、digest 头
 
 ## 错误处理与模糊化（I7）
 
-- **出向**（`buildRequest`）：配置/协议格式错误抛 `WopSdkException`（本地明确，鉴权前可判定）
+- **出向**（`buildRequest`）：配置/协议格式错误抛 `WopError`（闭集 `category`，鉴权前可判定）；传输失败抛 `WopSdkException`
 - **入向**（`verifyResponse`/`verifyCallback`）：统一返回 `VerifyResult`，永不抛异常
   - 明确类（帮助集成自查）：签名头/加密指令格式、套件不支持、digest 缺失或不匹配、DEK alg 与套件族不符、密文载体格式
   - **模糊类**（防 oracle）：`签名验证失败` / `解密失败`——不区分 tag 失败、密钥不符等细节

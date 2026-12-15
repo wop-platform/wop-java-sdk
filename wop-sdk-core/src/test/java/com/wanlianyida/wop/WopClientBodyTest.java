@@ -107,11 +107,13 @@ class WopClientBodyTest {
         BodyEncoder failing = body -> {
             throw new Exception("unserializable payload");
         };
-        WopSdkException ex = assertThrows(WopSdkException.class,
+        WopError ex = assertThrows(WopError.class,
                 () -> client(failing).buildRequest("POST", PATH, new OrderBody("W1", 100), SecurityLevel.L0));
 
+        assertEquals(WopError.Category.configuration, ex.category());
         assertTrue(ex.getMessage().contains("unserializable payload"), ex.getMessage());
         assertTrue(ex.getMessage().contains("编码失败"), ex.getMessage());
+        assertNotNull(ex.getCause(), "原因链必须保留");
     }
 
     @Test

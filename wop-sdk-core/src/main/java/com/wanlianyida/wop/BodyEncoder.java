@@ -26,7 +26,7 @@ public interface BodyEncoder {
      * @param body 非 null 的业务对象（DTO / Map / List / 数组等）
      * @return 线上报文字节；空数组按无 body 处理（D2）
      * @throws Exception 编码失败（循环引用、不可序列化类型等）；SDK 包装为
-     *                   {@link WopSdkException} 并保留原因
+     *                   {@link WopError}（category=configuration）并保留原因
      */
     byte[] encode(Object body) throws Exception;
 
@@ -39,7 +39,7 @@ public interface BodyEncoder {
         if (tccl != null) {
             try {
                 return discover(tccl);
-            } catch (WopSdkException e) {
+            } catch (WopError e) {
                 if (!e.getMessage().startsWith("classpath 未发现 BodyEncoder")) {
                     throw e;
                 }
@@ -58,10 +58,10 @@ public interface BodyEncoder {
                 found.add(encoder);
             }
         } catch (ServiceConfigurationError e) {
-            throw new WopSdkException("BodyEncoder SPI 注册项加载失败: " + e.getMessage(), e);
+            throw WopError.configuration("BodyEncoder SPI 注册项加载失败: " + e.getMessage(), e);
         }
         if (found.isEmpty()) {
-            throw new WopSdkException("classpath 未发现 BodyEncoder（查找方式：META-INF/services/"
+            throw WopError.configuration("classpath 未发现 BodyEncoder（查找方式：META-INF/services/"
                     + BodyEncoder.class.getName() + "）；请引入 wop-sdk-jackson 模块");
         }
         if (found.size() == 1) {
@@ -71,7 +71,7 @@ public interface BodyEncoder {
         for (BodyEncoder encoder : found) {
             names.add(encoder.getClass().getName());
         }
-        throw new WopSdkException("classpath 存在多个 BodyEncoder（" + String.join(", ", names)
+        throw WopError.configuration("classpath 存在多个 BodyEncoder（" + String.join(", ", names)
                 + "）；请经 WopClient.Builder.bodyEncoder 显式指定");
     }
 }

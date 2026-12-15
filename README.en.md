@@ -128,9 +128,10 @@ OrderCreateBody dto = new OrderCreateBody("W1", 100);
 RequestDraft draft = client.buildRequest("POST", "/gateway/order/create", dto, SecurityLevel.L0);
 ```
 
-Encoding failures (circular references, non-serializable types) throw `WopSdkException` before
-signing and before any network IO. An object body with no `BodyEncoder` on the classpath throws
-`WopSdkException` naming the `wop-sdk-jackson` module; the SDK never falls back to `toString()`.
+Encoding failures (circular references, non-serializable types) throw `WopError`
+(`category=configuration`, cause chain preserved) before signing and before any network IO. An object
+body with no `BodyEncoder` on the classpath throws `WopError` naming the `wop-sdk-jackson` module;
+the SDK never falls back to `toString()`.
 
 ## Key Preparation (D12 distribution contract)
 
@@ -182,7 +183,7 @@ strict unpadded base64url.
 ## Error Handling & Obfuscation (I7)
 
 - **Outbound** (`buildRequest`): configuration/protocol format errors throw
-  `WopSdkException` (explicit, locally decidable before authentication)
+  `WopError` (closed-set `category`, locally decidable before authentication); transport failures throw `WopSdkException`
 - **Inbound** (`verifyResponse`/`verifyCallback`): always returns a `VerifyResult`,
   never throws
   - Explicit categories (integration self-help): sign/encrypt header format,

@@ -13,13 +13,15 @@ import java.nio.file.Path;
 import java.util.Collections;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * BodyEncoder SPI 发现三态（镜像 {@link TransportFactory} 的发现契约）：恰一即用、
- * 零/多 fail-fast、注册项损坏包装为 {@link WopSdkException}；以及 WopClient 的
+ * 零/多 fail-fast、注册项损坏包装为 {@link WopError}（category=configuration）；以及 WopClient 的
  * 惰性发现路径（Builder 未注入编码器时按 TCCL 发现并缓存）。
  * <p>
  * core 测试 classpath 经 META-INF/services 恰注册一个测试编码器（{@link TestBodyEncoder}）
@@ -73,7 +75,8 @@ class BodyEncoderDiscoveryTest {
     @Test
     void zeroEncodersFailFastWithLookupHint() throws IOException {
         try (URLClassLoader isolated = isolatedCoreOnly()) {
-            WopSdkException ex = assertThrows(WopSdkException.class, () -> BodyEncoder.discover(isolated));
+            WopError ex = assertThrows(WopError.class, () -> BodyEncoder.discover(isolated));
+            assertEquals(WopError.Category.configuration, ex.category());
             assertTrue(ex.getMessage().startsWith("classpath 未发现 BodyEncoder"), ex.getMessage());
             assertTrue(ex.getMessage().contains("wop-sdk-jackson"), ex.getMessage());
             assertTrue(ex.getMessage().contains("META-INF/services/com.wanlianyida.wop.BodyEncoder"),
@@ -85,7 +88,8 @@ class BodyEncoderDiscoveryTest {
     void multipleEncodersFailFastListingClasses(@TempDir Path tempDir) throws IOException {
         writeServices(tempDir, TestBodyEncoder.class.getName() + "\n" + TestOtherBodyEncoder.class.getName());
         try (URLClassLoader loader = overlay(tempDir)) {
-            WopSdkException ex = assertThrows(WopSdkException.class, () -> BodyEncoder.discover(loader));
+            WopError ex = assertThrows(WopError.class, () -> BodyEncoder.discover(loader));
+            assertEquals(WopError.Category.configuration, ex.category());
             assertTrue(ex.getMessage().contains("多个 BodyEncoder"), ex.getMessage());
             assertTrue(ex.getMessage().contains("bodyEncoder"), ex.getMessage());
         }
@@ -99,7 +103,8 @@ class BodyEncoderDiscoveryTest {
         try (URLClassLoader loader = overlay(tempDir)) {
             current.setContextClassLoader(loader);
             // 多实现是配置错误，必须原样上抛，不被零态回退逻辑掩盖
-            WopSdkException ex = assertThrows(WopSdkException.class, BodyEncoder::discover);
+            WopError ex = assertThrows(WopError.class, BodyEncoder::discover);
+            assertEquals(WopError.Category.configuration, ex.category());
             assertTrue(ex.getMessage().contains("多个 BodyEncoder"), ex.getMessage());
         } finally {
             current.setContextClassLoader(original);
@@ -110,8 +115,10 @@ class BodyEncoderDiscoveryTest {
     void brokenRegistrationIsWrapped(@TempDir Path tempDir) throws IOException {
         writeServices(tempDir, "com.wanlianyida.wop.NoSuchEncoder");
         try (URLClassLoader loader = overlay(tempDir)) {
-            WopSdkException ex = assertThrows(WopSdkException.class, () -> BodyEncoder.discover(loader));
+            WopError ex = assertThrows(WopError.class, () -> BodyEncoder.discover(loader));
+            assertEquals(WopError.Category.configuration, ex.category());
             assertTrue(ex.getMessage().contains("BodyEncoder SPI 注册项加载失败"), ex.getMessage());
+            assertNotNull(ex.getCause(), "注册项异常必须保留为原因");
         }
     }
 

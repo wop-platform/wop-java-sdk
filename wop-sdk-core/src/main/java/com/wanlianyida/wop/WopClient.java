@@ -294,7 +294,7 @@ public final class WopClient {
         try {
             return encoder.encode(body);
         } catch (Exception e) {
-            throw new WopSdkException("请求 body 编码失败: " + e, e);
+            throw WopError.configuration("请求 body 编码失败: " + e, e);
         }
     }
 
