@@ -14,6 +14,8 @@
 `WopClient` 增加 4 个 Object 重载，body 按三类归一——`null` 为无 body（D2）、
 `byte[]` 与 `String` 按原文上线（String 走 UTF-8，不加 JSON 引号）、其余对象交 `BodyEncoder`
 编码为 UTF-8 JSON。编码结果即线上报文字节，digest 与 L2 加密均覆盖该字节序列。
+`BodyEncoder` 实现可无状态，也可捕获商户自己的 `ObjectMapper`（自定义命名策略、模块、
+日期格式等），经 `Builder.bodyEncoder` 注入。
 
 **不做**：
 

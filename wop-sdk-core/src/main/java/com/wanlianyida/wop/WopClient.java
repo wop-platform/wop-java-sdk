@@ -85,7 +85,7 @@ public final class WopClient {
     private final Supplier<String> requestIdGen;
     private final SecureRandom random;
     private final BodyEncoder bodyEncoder;
-    /** SPI 发现的编码器缓存（Builder 未显式注入时首次用到对象 body 才发现）。 */
+    /** 未注入编码器时惰性发现的结果。 */
     private volatile BodyEncoder discoveredBodyEncoder;
 
     /** 出向日志（附录 I/I3 日志义务）：JUL 零依赖，INFO 级打印最终透传头值。 */
@@ -215,7 +215,7 @@ public final class WopClient {
         return execute(method, path, wireBytes(body), level);
     }
 
-    /** 带请求级覆盖的一站式入口（Object body 重载）。 */
+    /** 带请求级覆盖；语义同 {@link #execute(String, String, Object, SecurityLevel)}。 */
     public VerifyResult execute(String method, String path, Object body, SecurityLevel level,
                                 WopRequestOptions options) {
         return execute(method, path, wireBytes(body), level, options);
@@ -261,15 +261,12 @@ public final class WopClient {
                 options.resolvedRequestId(), options.resolvedSubMchId());
     }
 
-    /**
-     * 构造请求草稿（Object body 重载）：对象先编码为线上字节，再进入出向链路。
-     * null 按无 body（D2）；byte[] 与 String 按原文发送，不包装 JSON。
-     */
+    /** 构造请求草稿；body 归一语义同 {@link #execute(String, String, Object, SecurityLevel)}。 */
     public RequestDraft buildRequest(String method, String path, Object body, SecurityLevel level) {
         return buildRequest(method, path, wireBytes(body), level);
     }
 
-    /** 带请求级覆盖的 Object body 出向构造（K24）。 */
+    /** 带请求级覆盖（K24）；body 归一语义同 {@link #buildRequest(String, String, Object, SecurityLevel)}。 */
     public RequestDraft buildRequest(String method, String path, Object body, SecurityLevel level,
                                      WopRequestOptions options) {
         return buildRequest(method, path, wireBytes(body), level, options);
@@ -731,7 +728,7 @@ public final class WopClient {
             return this;
         }
 
-        /** 请求 body 编码器；未设置时对象 body 无编码器可用（byte[] / String / null 不受影响）。 */
+        /** 请求 body 编码器。 */
         public Builder bodyEncoder(BodyEncoder bodyEncoder) {
             this.bodyEncoder = bodyEncoder;
             return this;

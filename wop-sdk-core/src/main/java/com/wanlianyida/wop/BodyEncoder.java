@@ -12,10 +12,6 @@ import java.util.ServiceLoader;
  * 线上字节，digest 覆盖编码结果；编码失败在签名与任何网络 IO 之前抛出。
  * 编码器由 classpath 上的适配器模块提供（{@code wop-sdk-jackson}），或经
  * {@link WopClient.Builder#bodyEncoder} 显式指定。
- * <p>
- * 实现可以是无状态的，也可捕获商户自己的序列化配置（如自定义 ObjectMapper）。
- * 依赖方向为 适配器 → core，故发现走 ServiceLoader：适配器模块经
- * {@code META-INF/services/com.wanlianyida.wop.BodyEncoder} 注册实现。
  */
 @FunctionalInterface
 public interface BodyEncoder {

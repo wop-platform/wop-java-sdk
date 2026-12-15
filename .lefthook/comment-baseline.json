@@ -1,6 +1,6 @@
 {
 "files": {
-"wop-sdk-core/src/main/java/com/wanlianyida/wop/BodyEncoder.java": 27,
+"wop-sdk-core/src/main/java/com/wanlianyida/wop/BodyEncoder.java": 23,
 "wop-sdk-core/src/main/java/com/wanlianyida/wop/FailoverTransport.java": 9,
 "wop-sdk-core/src/main/java/com/wanlianyida/wop/RequestDraft.java": 15,
 "wop-sdk-core/src/main/java/com/wanlianyida/wop/SecurityLevel.java": 1,
@@ -9,7 +9,7 @@
 "wop-sdk-core/src/main/java/com/wanlianyida/wop/TransportFactory.java": 29,
 "wop-sdk-core/src/main/java/com/wanlianyida/wop/TransportResponse.java": 12,
 "wop-sdk-core/src/main/java/com/wanlianyida/wop/VerifyResult.java": 25,
-"wop-sdk-core/src/main/java/com/wanlianyida/wop/WopClient.java": 109,
+"wop-sdk-core/src/main/java/com/wanlianyida/wop/WopClient.java": 106,
 "wop-sdk-core/src/main/java/com/wanlianyida/wop/WopError.java": 21,
 "wop-sdk-core/src/main/java/com/wanlianyida/wop/WopGatewayResponseException.java": 5,
 "wop-sdk-core/src/main/java/com/wanlianyida/wop/WopRequestOptions.java": 59,
@@ -116,7 +116,7 @@
 "wop-sdk-core/src/test/java/com/wanlianyida/wop/crypto/strategies/MessageEncryptVectorTest.java": 10,
 "wop-sdk-core/src/test/java/com/wanlianyida/wop/crypto/strategies/MutationKillStrategyGuardTest.java": 11,
 "wop-sdk-core/src/test/java/com/wanlianyida/wop/crypto/strategies/StrategyValueSemanticsTest.java": 4,
-"wop-sdk-jackson/src/main/java/com/wanlianyida/wop/jackson/JacksonBodyEncoder.java": 12,
+"wop-sdk-jackson/src/main/java/com/wanlianyida/wop/jackson/JacksonBodyEncoder.java": 8,
 "wop-sdk-jackson/src/test/java/com/wanlianyida/wop/jackson/JacksonBodyEncoderTest.java": 7,
 "wop-sdk-jdkhttp/src/main/java/com/wanlianyida/wop/jdkhttp/JdkHttpTransport.java": 44,
 "wop-sdk-jdkhttp/src/main/java/com/wanlianyida/wop/jdkhttp/JdkHttpTransportFactory.java": 6,
