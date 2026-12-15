@@ -1,5 +1,8 @@
 package com.wanlianyida.wop.jackson;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.wanlianyida.wop.CountingClient;
 import com.wanlianyida.wop.RequestDraft;
@@ -21,14 +24,27 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
+import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.time.Period;
+import java.time.Year;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.DoubleAdder;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 
@@ -119,11 +135,27 @@ public final class WireFormatErrorTest {
         String getName();
     }
 
-    static final class EmptyBean {
-    }
-
     static final class PrivateFields {
         private final String name = "x";
+    }
+
+    static final class IgnoredProperty {
+        @JsonIgnore
+        public String name = "x";
+    }
+
+    static final class IgnoredGetter {
+        @JsonIgnore
+        public String getName() {
+            return "x";
+        }
+    }
+
+    @JsonIgnoreProperties({"name"})
+    static final class IgnoredByName {
+        public String getName() {
+            return "x";
+        }
     }
 
     static final class ErrorVector {
@@ -142,7 +174,7 @@ public final class WireFormatErrorTest {
     }
 
     static Stream<ErrorVector> errorVectors() {
-        return Stream.of(
+        return Stream.concat(Stream.of(
                 new ErrorVector("V12-map-double-NaN", () -> Collections.singletonMap("v", Double.NaN)),
                 new ErrorVector("V12-map-double-PositiveInfinity",
                         () -> Collections.singletonMap("v", Double.POSITIVE_INFINITY)),
@@ -161,6 +193,18 @@ public final class WireFormatErrorTest {
                 new ErrorVector("V12-root-NaN", () -> Double.NaN),
                 new ErrorVector("V12-array-NaN", () -> new Object[] {1.0d, Double.NaN}),
                 new ErrorVector("V12-jsonNode-NaN", () -> JsonNodeFactory.instance.objectNode().put("x", Double.NaN)),
+                new ErrorVector("V12-number-DoubleAdder-NaN", () -> adder(Double.NaN)),
+                new ErrorVector("V12-number-DoubleAdder-NegativeInfinity", () -> adder(Double.NEGATIVE_INFINITY)),
+                new ErrorVector("V12-number-NaN", () -> new WireFormatTest.TextNumber("NaN")),
+                new ErrorVector("V12-number-PositiveInfinity", () -> new WireFormatTest.TextNumber("Infinity")),
+                new ErrorVector("V12-number-NegativeInfinity", () -> new WireFormatTest.TextNumber("-Infinity")),
+                new ErrorVector("V12-key-Double-NaN", () -> Collections.singletonMap(Double.NaN, "x")),
+                new ErrorVector("V12-key-Double-PositiveInfinity",
+                        () -> Collections.singletonMap(Double.POSITIVE_INFINITY, "x")),
+                new ErrorVector("V12-key-Float-NaN", () -> Collections.singletonMap(Float.NaN, "x")),
+                new ErrorVector("V12-key-Float-NegativeInfinity",
+                        () -> Collections.singletonMap(Float.NEGATIVE_INFINITY, "x")),
+                new ErrorVector("V12-key-runtime-type-NaN", () -> dynamicKey(Double.NaN)),
                 new ErrorVector("V14-lambda", () -> (Runnable) () -> { }),
                 new ErrorVector("V14-method-reference", () -> (Comparator<Integer>) Integer::compare),
                 new ErrorVector("V14-proxy", () -> Proxy.newProxyInstance(WireFormatErrorTest.class.getClassLoader(),
@@ -170,17 +214,84 @@ public final class WireFormatErrorTest {
                 new ErrorVector("V14-stream", () -> new ByteArrayInputStream(new byte[0])),
                 new ErrorVector("V14-circular-array", WireFormatErrorTest::circularArray),
                 new ErrorVector("V14-circular-bean", SelfRef::new),
+                new ErrorVector("V14-circular-list", WireFormatErrorTest::circularList),
+                new ErrorVector("V14-circular-map", WireFormatErrorTest::circularMap),
                 new ErrorVector("V14-LocalTime", () -> LocalTime.of(17, 0)),
                 new ErrorVector("V14-Duration", () -> Duration.ofSeconds(1)),
-                new ErrorVector("V14-empty-dto", EmptyBean::new),
+                new ErrorVector("V14-Period", () -> Period.ofDays(1)),
+                new ErrorVector("V14-Year", () -> Year.of(2026)),
+                new ErrorVector("V14-ZoneId", () -> ZoneId.of("Asia/Shanghai")),
+                new ErrorVector("V14-ZoneOffset", () -> ZoneOffset.ofHours(8)),
+                new ErrorVector("V14-Clock", () -> Clock.systemUTC()),
+                new ErrorVector("V14-ChronoUnit", () -> ChronoUnit.SECONDS),
+                new ErrorVector("V14-DateTimeFormatter", () -> DateTimeFormatter.ISO_DATE),
+                new ErrorVector("V14-sql.Time", () -> new java.sql.Time(1797325200123L)),
+                new ErrorVector("V14-key-LocalTime", () -> Collections.singletonMap(LocalTime.of(17, 0), 1)),
+                new ErrorVector("V14-key-Duration", () -> Collections.singletonMap(Duration.ofSeconds(1), 1)),
+                new ErrorVector("V14-key-Period", () -> Collections.singletonMap(Period.ofDays(1), 1)),
+                new ErrorVector("V14-key-Year", () -> Collections.singletonMap(Year.of(2026), 1)),
+                new ErrorVector("V14-key-ChronoUnit", () -> Collections.singletonMap(ChronoUnit.SECONDS, 1)),
+                new ErrorVector("V14-key-DateTimeFormatter", () -> Collections.singletonMap(DateTimeFormatter.ISO_DATE, 1)),
+                new ErrorVector("V14-key-sql.Time", () -> Collections.singletonMap(new java.sql.Time(1797325200123L), 1)),
+                new ErrorVector("V14-key-runtime-type-LocalTime", () -> dynamicKey(LocalTime.of(17, 0))),
+                new ErrorVector("V14-key-lambda", () -> Collections.singletonMap((Runnable) () -> { }, 1)),
+                new ErrorVector("V14-key-method-reference", () -> Collections.singletonMap((Comparator<Integer>) Integer::compare, 1)),
+                new ErrorVector("V14-key-proxy", () -> Collections.singletonMap(Proxy.newProxyInstance(
+                        WireFormatErrorTest.class.getClassLoader(), new Class<?>[] {Named.class},
+                        (proxy, method, args) -> "p"), 1)),
+                new ErrorVector("V14-key-Writer", () -> Collections.singletonMap(new StringWriter(), 1)),
                 new ErrorVector("V14-private-fields-without-getter", PrivateFields::new),
-                new ErrorVector("V14-Object", Object::new));
+                new ErrorVector("V14-private-fields-nested-list", () -> Collections.singletonList(new PrivateFields())),
+                new ErrorVector("V14-private-fields-nested-map", () -> Collections.singletonMap("e", new PrivateFields())),
+                new ErrorVector("V14-private-fields-nested-field", () -> new ObjectField(new PrivateFields())),
+                new ErrorVector("V14-ignored-property", IgnoredProperty::new),
+                new ErrorVector("V14-ignored-property-nested-map", () -> Collections.singletonMap("e", new IgnoredProperty())),
+                new ErrorVector("V14-ignored-getter", IgnoredGetter::new),
+                new ErrorVector("V14-ignored-by-name", IgnoredByName::new),
+                new ErrorVector("V14-ObjectMapper", ObjectMapper::new),
+                new ErrorVector("year--1-LocalDateTime", () -> LocalDateTime.of(-1, 12, 15, 17, 0)),
+                new ErrorVector("year--1-Instant", () -> Instant.parse("-0001-12-15T09:00:00Z")),
+                new ErrorVector("year-0-LocalDate", () -> LocalDate.of(0, 12, 15)),
+                new ErrorVector("year-10000-LocalDateTime", () -> LocalDateTime.of(10000, 1, 1, 0, 0)),
+                new ErrorVector("year-10000-LocalDate", () -> LocalDate.of(10000, 1, 1)),
+                new ErrorVector("year-10000-Instant", () -> Instant.parse("+10000-01-01T00:00:00Z")),
+                new ErrorVector("bigdecimal-1E+10000", () -> new BigDecimal("1E+10000")),
+                new ErrorVector("bigdecimal-1E-10000", () -> new BigDecimal("1E-10000")),
+                new ErrorVector("number-char[]-NaN", () -> new WireFormatTest.CharArrayBody("NaN"))),
+                Stream.of("", "-", "+1", ".5", "NaN", "Infinity", "-Infinity", "01", "1.", "1.x", "1e", "1e+", "1e+x",
+                        "1x", "1e3x")
+                        .map(text -> new ErrorVector("number-text[" + text + "]",
+                                () -> new WireFormatTest.TextNumber(text))));
     }
 
     private static Object circularArray() {
         Object[] array = new Object[1];
         array[0] = array;
         return array;
+    }
+
+    private static Object circularList() {
+        List<Object> list = new ArrayList<>();
+        list.add(list);
+        return list;
+    }
+
+    private static Object circularMap() {
+        Map<String, Object> map = new LinkedHashMap<>();
+        map.put("self", map);
+        return map;
+    }
+
+    private static Map<Object, Integer> dynamicKey(Object key) {
+        Map<Object, Integer> map = new LinkedHashMap<>();
+        map.put(key, 1);
+        return map;
+    }
+
+    private static DoubleAdder adder(double value) {
+        DoubleAdder adder = new DoubleAdder();
+        adder.add(value);
+        return adder;
     }
 
     @ParameterizedTest(name = "{0}")
