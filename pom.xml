@@ -15,6 +15,7 @@
 
   <modules>
     <module>wop-sdk-core</module>
+    <module>wop-sdk-jackson</module>
     <module>wop-sdk-okhttp</module>
     <module>wop-sdk-jdkhttp</module>
     <module>wop-sdk-unirest</module>
@@ -28,6 +29,7 @@
     <junit.version>5.12.2</junit.version>
     <okhttp.version>4.12.0</okhttp.version>
     <unirest.version>4.10.1</unirest.version>
+    <jackson.version>2.18.11</jackson.version>
     <jacoco.version>0.8.13</jacoco.version>
   </properties>
 
@@ -58,6 +60,11 @@
         <version>${unirest.version}</version>
         <type>pom</type>
         <scope>import</scope>
+      </dependency>
+      <dependency>
+        <groupId>com.fasterxml.jackson.core</groupId>
+        <artifactId>jackson-databind</artifactId>
+        <version>${jackson.version}</version>
       </dependency>
     </dependencies>
   </dependencyManagement>

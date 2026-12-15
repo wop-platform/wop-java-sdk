@@ -17,6 +17,7 @@ WOP 网关商户侧官方 Java 客户端：封装协议核心（签名 / 摘要 
 | 模块 | 说明 |
 |------|------|
 | `wop-sdk-core` | 协议核心：套件解析、canonicalRequest、`x-wop-sign` 加验签、`x-wop-content-digest`、L2 数字信封、F6 校验顺序、I7 错误模糊化；含 `Transport` 抽象 |
+| `wop-sdk-jackson` | Jackson `BodyEncoder` 适配器：DTO / Map / List 编码为 UTF-8 JSON（jackson-databind 依赖 `provided`，商户自带版本） |
 | `wop-sdk-okhttp` | OkHttp 适配器（okhttp 依赖 `provided`，商户自带版本） |
 | `wop-sdk-jdkhttp` | `HttpURLConnection` 适配器（零额外依赖、Java 8 floor；仅标准方法集，PATCH 等扩展方法见模块 javadoc） |
 | `wop-sdk-unirest` | Kong Unirest 4.x 适配器（unirest-java-core 依赖 `provided`，商户自带版本；运行时要求 Java 11+，上游 4.x 字节码 major 55） |
@@ -115,6 +116,14 @@ trim；可打印 ASCII、无内部空白、≤128 字符，控制字符含 tab/�
   <artifactId>wop-sdk-unirest</artifactId>
   <version>0.3.0</version>
 </dependency>
+
+<!-- 可选：body 传 DTO 对象时需要的编码器（jackson-databind 依赖 scope=provided，商户自带版本）。
+     byte[] / String / null body 不需要它 -->
+<dependency>
+  <groupId>com.wanlianyida</groupId>
+  <artifactId>wop-sdk-jackson</artifactId>
+  <version>0.3.0</version>
+</dependency>
 ```
 
 ```java
@@ -142,6 +151,28 @@ if (result.ok()) {
     System.out.println(result.message());   // 验签/解密失败对外模糊（I7）
 }
 ```
+
+## body 传 DTO（无需手写 `getBytes`）
+
+`buildRequest` / `execute` 的 Object 重载按三类归一：`null` 为无 body（D2）；
+`byte[]` 与 `String` 按原文发送（String 走 UTF-8，**不**加 JSON 引号）；其余对象交给
+`BodyEncoder` 编码为 UTF-8 JSON，digest 与 L2 加密覆盖编码后的字节。
+
+```java
+// classpath 上有 wop-sdk-jackson 时经 ServiceLoader 自动发现；也可显式注入自定义 mapper
+WopClient client = WopClient.builder()
+        .appKey("app_001").suite("WOP-RSA2048-SHA256")
+        .merchantPrivateKey(merchantPrivateKey).platformPublicKey(platformPublicKey)
+        .bodyEncoder(new JacksonBodyEncoder(new ObjectMapper()))  // 可选
+        .build();
+
+OrderCreateBody dto = new OrderCreateBody("W1", 100);
+RequestDraft draft = client.buildRequest("POST", "/gateway/order/create", dto, SecurityLevel.L0);
+```
+
+编码失败（循环引用、不可序列化类型）在签名与任何网络 IO 之前抛 `WopError`（`category=configuration`，保留原因链）；
+classpath 无 `BodyEncoder` 且 body 为对象时同样抛 `WopError` 并指明需引入 `wop-sdk-jackson`，
+绝不回退 `toString()`。
 
 ## 密钥准备（D12 分发契约）
 
@@ -185,7 +216,7 @@ MGF1-SHA-1 陷阱、SM2 C1C3C2 解密与 C1C2C3 拒收、DEK 载荷、digest 头
 
 ## 错误处理与模糊化（I7）
 
-- **出向**（`buildRequest`）：配置/协议格式错误抛 `WopSdkException`（本地明确，鉴权前可判定）
+- **出向**（`buildRequest`）：配置/协议格式错误抛 `WopError`（闭集 `category`，鉴权前可判定）；传输失败抛 `WopSdkException`
 - **入向**（`verifyResponse`/`verifyCallback`）：统一返回 `VerifyResult`，永不抛异常
   - 明确类（帮助集成自查）：签名头/加密指令格式、套件不支持、digest 缺失或不匹配、DEK alg 与套件族不符、密文载体格式
   - **模糊类**（防 oracle）：`签名验证失败` / `解密失败`——不区分 tag 失败、密钥不符等细节
