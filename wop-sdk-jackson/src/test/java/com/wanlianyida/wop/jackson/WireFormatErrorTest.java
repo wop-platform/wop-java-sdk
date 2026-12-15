@@ -243,6 +243,59 @@ public final class WireFormatErrorTest {
                 new ErrorVector("V14-key-DateTimeFormatter", () -> Collections.singletonMap(DateTimeFormatter.ISO_DATE, 1)),
                 new ErrorVector("V14-key-sql.Time", () -> Collections.singletonMap(new java.sql.Time(1797325200123L), 1)),
                 new ErrorVector("V14-key-runtime-type-LocalTime", () -> dynamicKey(LocalTime.of(17, 0))),
+                new ErrorVector("V14-sql.Date-year-0", () -> WireFormatTest.sqlDate(0, 1, 1),
+                        "年份 0 超出 yyyy 范围"),
+                new ErrorVector("V14-sql.Date-year--1", () -> WireFormatTest.sqlDate(-1, 12, 31),
+                        "年份 -1 超出 yyyy 范围"),
+                new ErrorVector("V14-sql.Date-year-10000", () -> WireFormatTest.sqlDate(10000, 1, 1),
+                        "年份 10000 超出 yyyy 范围"),
+                new ErrorVector("V14-sql.Date-year-0-field",
+                        () -> new WireFormatTest.SqlDateField(WireFormatTest.sqlDate(0, 1, 1)),
+                        "年份 0 超出 yyyy 范围"),
+                new ErrorVector("V14-sql.Date-year--1-field",
+                        () -> new WireFormatTest.SqlDateField(WireFormatTest.sqlDate(-1, 12, 31)),
+                        "年份 -1 超出 yyyy 范围"),
+                new ErrorVector("V14-sql.Date-year-10000-field",
+                        () -> new WireFormatTest.SqlDateField(WireFormatTest.sqlDate(10000, 1, 1)),
+                        "年份 10000 超出 yyyy 范围"),
+                new ErrorVector("V14-sql.Date-year-0-key",
+                        () -> Collections.singletonMap(WireFormatTest.sqlDate(0, 1, 1), 1),
+                        "年份 0 超出 yyyy 范围"),
+                new ErrorVector("V14-sql.Date-year--1-key",
+                        () -> Collections.singletonMap(WireFormatTest.sqlDate(-1, 12, 31), 1),
+                        "年份 -1 超出 yyyy 范围"),
+                new ErrorVector("V14-sql.Date-year-10000-key",
+                        () -> Collections.singletonMap(WireFormatTest.sqlDate(10000, 1, 1), 1),
+                        "年份 10000 超出 yyyy 范围"),
+                new ErrorVector("V14-sql.Date-year-0-runtime-key",
+                        () -> dynamicKey(WireFormatTest.sqlDate(0, 1, 1)),
+                        "年份 0 超出 yyyy 范围"),
+                new ErrorVector("V14-key-runtime-type-DoubleAdder-NaN", () -> dynamicKey(adder(Double.NaN)),
+                        "非 JSON 数字文本 NaN 不能编码为 JSON"),
+                new ErrorVector("V14-key-runtime-type-Object-DoubleAdder-NaN", () -> objectKey(adder(Double.NaN)),
+                        "非 JSON 数字文本 NaN 不能编码为 JSON"),
+                new ErrorVector("V14-key-runtime-type-Object-Number-NaN",
+                        () -> objectKey(new WireFormatTest.TextNumber("NaN")),
+                        "非 JSON 数字文本 NaN 不能编码为 JSON"),
+                new ErrorVector("V14-key-runtime-type-Number-NaN",
+                        () -> dynamicKey(new WireFormatTest.TextNumber("NaN")),
+                        "非 JSON 数字文本 NaN 不能编码为 JSON"),
+                new ErrorVector("V14-key-runtime-type-Number-Infinity",
+                        () -> dynamicKey(new WireFormatTest.TextNumber("Infinity")),
+                        "非 JSON 数字文本 Infinity 不能编码为 JSON"),
+                new ErrorVector("V14-key-runtime-type-Number-negInfinity",
+                        () -> dynamicKey(new WireFormatTest.TextNumber("-Infinity")),
+                        "非 JSON 数字文本 -Infinity 不能编码为 JSON"),
+                new ErrorVector("V14-key-DoubleAdder-declared-NaN", () -> doubleAdderKey(adder(Double.NaN)),
+                        "非 JSON 数字文本 NaN 不能编码为 JSON"),
+                new ErrorVector("V14-key-Number-declared-DoubleAdder-NaN", () -> numberKey(adder(Double.NaN)),
+                        "非 JSON 数字文本 NaN 不能编码为 JSON"),
+                new ErrorVector("V14-key-Number-declared-Infinity",
+                        () -> numberKey(new WireFormatTest.TextNumber("Infinity")),
+                        "非 JSON 数字文本 Infinity 不能编码为 JSON"),
+                new ErrorVector("V14-key-Number-declared-invalid",
+                        () -> numberKey(new WireFormatTest.TextNumber("1e")),
+                        "非 JSON 数字文本 1e 不能编码为 JSON"),
                 new ErrorVector("V14-key-lambda", () -> Collections.singletonMap((Runnable) () -> { }, 1)),
                 new ErrorVector("V14-key-method-reference", () -> Collections.singletonMap((Comparator<Integer>) Integer::compare, 1)),
                 new ErrorVector("V14-key-proxy", () -> Collections.singletonMap(Proxy.newProxyInstance(
@@ -304,6 +357,24 @@ public final class WireFormatErrorTest {
         DoubleAdder adder = new DoubleAdder();
         adder.add(value);
         return adder;
+    }
+
+    private static Map<Object, Object> objectKey(Object key) {
+        Map<Object, Object> map = new LinkedHashMap<>();
+        map.put(key, 1);
+        return map;
+    }
+
+    private static Map<DoubleAdder, Integer> doubleAdderKey(DoubleAdder key) {
+        Map<DoubleAdder, Integer> map = new LinkedHashMap<>();
+        map.put(key, 1);
+        return map;
+    }
+
+    private static Map<Number, Integer> numberKey(Number key) {
+        Map<Number, Integer> map = new LinkedHashMap<>();
+        map.put(key, 1);
+        return map;
     }
 
     @ParameterizedTest(name = "{0}")

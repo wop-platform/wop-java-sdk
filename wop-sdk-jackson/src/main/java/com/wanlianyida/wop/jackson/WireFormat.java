@@ -66,6 +66,15 @@ final class WireFormat {
         }
     };
 
+    private static final JsonSerializer<Object> NUMBER_KEY = new JsonSerializer<Object>() {
+        @Override
+        public void serialize(Object value, JsonGenerator generator, SerializerProvider provider) throws IOException {
+            String text = value.toString();
+            requireJsonNumber(text);
+            generator.writeFieldName(text);
+        }
+    };
+
     private WireFormat() {
     }
 
@@ -86,7 +95,7 @@ final class WireFormat {
         register(module, ZonedDateTime.class, t -> instant(t.toInstant()));
         register(module, Date.class, t -> instant(t.getTime()));
         register(module, java.sql.Date.class,
-                t -> DATE.format(Instant.ofEpochMilli(t.getTime()).atZone(ZONE_ID).toLocalDate()));
+                t -> date(Instant.ofEpochMilli(t.getTime()).atZone(ZONE_ID).toLocalDate()));
         register(module, Calendar.class, t -> instant(t.getTimeInMillis()));
         module.addSerializer(java.sql.Time.class, UNENCODABLE);
         module.addKeySerializer(java.sql.Time.class, UNENCODABLE);
@@ -120,7 +129,13 @@ final class WireFormat {
                 if (isRejected(type, serializer)) {
                     return UNENCODABLE;
                 }
-                return type == Double.class || type == Float.class ? FINITE_KEY : serializer;
+                if (serializer instanceof TextSerializer) {
+                    return serializer;
+                }
+                if (type == Double.class || type == Float.class) {
+                    return FINITE_KEY;
+                }
+                return Number.class.isAssignableFrom(type) ? NUMBER_KEY : serializer;
             }
         });
         return module;
@@ -252,59 +267,59 @@ final class WireFormat {
             requireJsonNumber(new String(encodedValueBuffer, offset, length));
             super.writeNumber(encodedValueBuffer, offset, length);
         }
+    }
 
-        private static void requireJsonNumber(String text) {
-            if (!isJsonNumber(text)) {
-                throw new IllegalArgumentException("非 JSON 数字文本 " + text + " 不能编码为 JSON");
-            }
+    private static void requireJsonNumber(String text) {
+        if (!isJsonNumber(text)) {
+            throw new IllegalArgumentException("非 JSON 数字文本 " + text + " 不能编码为 JSON");
         }
+    }
 
-        private static boolean isJsonNumber(String text) {
-            int length = text.length();
-            int i = 0;
-            if (i < length && text.charAt(i) == '-') {
+    private static boolean isJsonNumber(String text) {
+        int length = text.length();
+        int i = 0;
+        if (i < length && text.charAt(i) == '-') {
+            i++;
+        }
+        if (i >= length) {
+            return false;
+        }
+        char first = text.charAt(i);
+        if (first == '0') {
+            i++;
+        } else if (first >= '1' && first <= '9') {
+            i++;
+            while (i < length && isDigit(text.charAt(i))) {
                 i++;
             }
-            if (i >= length) {
+        } else {
+            return false;
+        }
+        if (i < length && text.charAt(i) == '.') {
+            i++;
+            if (i >= length || !isDigit(text.charAt(i))) {
                 return false;
             }
-            char first = text.charAt(i);
-            if (first == '0') {
+            while (i < length && isDigit(text.charAt(i))) {
                 i++;
-            } else if (first >= '1' && first <= '9') {
+            }
+        }
+        if (i < length && (text.charAt(i) == 'e' || text.charAt(i) == 'E')) {
+            i++;
+            if (i < length && (text.charAt(i) == '+' || text.charAt(i) == '-')) {
                 i++;
-                while (i < length && isDigit(text.charAt(i))) {
-                    i++;
-                }
-            } else {
+            }
+            if (i >= length || !isDigit(text.charAt(i))) {
                 return false;
             }
-            if (i < length && text.charAt(i) == '.') {
+            while (i < length && isDigit(text.charAt(i))) {
                 i++;
-                if (i >= length || !isDigit(text.charAt(i))) {
-                    return false;
-                }
-                while (i < length && isDigit(text.charAt(i))) {
-                    i++;
-                }
             }
-            if (i < length && (text.charAt(i) == 'e' || text.charAt(i) == 'E')) {
-                i++;
-                if (i < length && (text.charAt(i) == '+' || text.charAt(i) == '-')) {
-                    i++;
-                }
-                if (i >= length || !isDigit(text.charAt(i))) {
-                    return false;
-                }
-                while (i < length && isDigit(text.charAt(i))) {
-                    i++;
-                }
-            }
-            return i == length;
         }
+        return i == length;
+    }
 
-        private static boolean isDigit(char c) {
-            return c >= '0' && c <= '9';
-        }
+    private static boolean isDigit(char c) {
+        return c >= '0' && c <= '9';
     }
 }

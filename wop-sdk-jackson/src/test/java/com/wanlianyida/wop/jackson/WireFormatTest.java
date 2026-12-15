@@ -116,6 +116,8 @@ public final class WireFormatTest {
                 new Vector("V6-Date", Date.from(Instant.parse("2026-12-15T20:00:00Z")), "\"2026-12-16 04:00:00\""),
                 new Vector("V6-sql.Date", new java.sql.Date(1797364800000L), "\"2026-12-16\""),
                 new Vector("V7", LocalDate.of(2026, 12, 15), "\"2026-12-15\""),
+                new Vector("V7-sql.Date-year-1", sqlDate(1, 1, 1), "\"0001-01-01\""),
+                new Vector("V7-sql.Date-year-9999", sqlDate(9999, 12, 31), "\"9999-12-31\""),
                 new Vector("year-1", LocalDateTime.of(1, 1, 1, 0, 0), "\"0001-01-01 00:00:00\""),
                 new Vector("year-9999", LocalDateTime.of(9999, 12, 31, 23, 59, 59), "\"9999-12-31 23:59:59\""),
                 new Vector("V8", new BigDecimal("1.10"), "1.10"),
@@ -431,6 +433,27 @@ public final class WireFormatTest {
     }
 
     @Test
+    void sqlDateYearsFollowContract() throws Exception {
+        assertEquals("\"0001-01-01\"", encode(sqlDate(1, 1, 1)));
+        assertEquals("\"9999-12-31\"", encode(sqlDate(9999, 12, 31)));
+        assertEquals("{\"d\":\"0001-01-01\"}", encode(new SqlDateField(sqlDate(1, 1, 1))));
+        assertEquals("{\"d\":\"9999-12-31\"}", encode(new SqlDateField(sqlDate(9999, 12, 31))));
+    }
+
+    @Test
+    void numberSubclassKeysOutputNumericText() throws Exception {
+        DoubleAdder adder = adder(5.5);
+        Map<DoubleAdder, Integer> typed = new LinkedHashMap<>();
+        typed.put(adder, 1);
+        assertEquals("{\"5.5\":1}", encode(typed));
+        Map<Number, Integer> numbers = new LinkedHashMap<>();
+        numbers.put(adder, 1);
+        numbers.put(new BigDecimal("1E+7"), 2);
+        numbers.put(new AtomicInteger(7), 3);
+        assertEquals("{\"5.5\":1,\"10000000\":2,\"7\":3}", encode(numbers));
+    }
+
+    @Test
     void mapKeysUseWireFormat() throws Exception {
         Map<Object, Integer> keys = new LinkedHashMap<>();
         keys.put("k", 0);
@@ -448,6 +471,11 @@ public final class WireFormatTest {
         keys.put(new Timestamp(1797325200000L), 12);
         keys.put(new java.sql.Date(1797364800000L), 13);
         keys.put(calendar(), 14);
+        keys.put(sqlDate(1, 1, 1), 15);
+        keys.put(sqlDate(9999, 12, 31), 16);
+        keys.put(adder(5.5), 17);
+        keys.put(new TextNumber("1.10"), 18);
+        keys.put(new AtomicInteger(7), 19);
 
         String expected = "{"
                 + "\"k\":0,"
@@ -464,7 +492,12 @@ public final class WireFormatTest {
                 + "\"2026-12-15 17:00:00.123\":11,"
                 + "\"2026-12-15 17:00:00\":12,"
                 + "\"2026-12-16\":13,"
-                + "\"2026-12-15 17:00:00\":14"
+                + "\"2026-12-15 17:00:00\":14,"
+                + "\"0001-01-01\":15,"
+                + "\"9999-12-31\":16,"
+                + "\"5.5\":17,"
+                + "\"1.10\":18,"
+                + "\"7\":19"
                 + "}";
 
         assertEquals(expected, encode(keys));
@@ -562,6 +595,14 @@ public final class WireFormatTest {
         return body;
     }
 
+    static final class SqlDateField {
+        public java.sql.Date d;
+
+        SqlDateField(java.sql.Date d) {
+            this.d = d;
+        }
+    }
+
     static final class LocaleOnlyDto {
         @JsonFormat(locale = "en_US")
         public Date zero = new Date(1797325200000L);
@@ -586,6 +627,11 @@ public final class WireFormatTest {
         DoubleAdder adder = new DoubleAdder();
         adder.add(value);
         return adder;
+    }
+
+    static java.sql.Date sqlDate(int year, int month, int day) {
+        return new java.sql.Date(LocalDate.of(year, month, day).atStartOfDay(java.time.ZoneOffset.UTC)
+                .toInstant().toEpochMilli());
     }
 
     private static String encode(Object body) throws Exception {
