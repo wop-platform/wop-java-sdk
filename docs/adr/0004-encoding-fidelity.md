@@ -121,17 +121,26 @@ JVM 默认时区与地区不影响结果、年份 -1 / 0 / 10000 拒绝、`BigDe
 逐条送进 `buildRequest` 与 `execute`，断言 `category == configuration`，并以计数时钟、计数 nonce 与计数
 Transport 证明未读取签名所需的时钟与 nonce、未发送请求。对照用例证明合法 body 会读取时钟与 nonce 并到达 Transport。
 
-`wop-sdk-core` 537 条用例、`wop-sdk-jackson` 163 条用例全过；两模块 JaCoCo 行与分支覆盖率均为 1.00。
+`wop-sdk-core` 537 条用例、`wop-sdk-jackson` 164 条用例全过；两模块 JaCoCo 行与分支覆盖率均为 1.00。
 同一条 `verify` 在 JDK 8、17、21 上各跑一遍，结果相同。
 
 ### 3. Jackson 版本矩阵
 
-对 `WireFormatTest`、`WireFormatErrorTest`、`JacksonBodyEncoderTest` 共 163 条用例，以
+对 `WireFormatTest`、`WireFormatErrorTest`、`JacksonBodyEncoderTest` 共 164 条用例，以
 `-Djackson.version=<版本>` 实跑：
 
 | 版本 | 结果 |
 |---|---|
-| 2.16.1、2.17.2、2.18.11、2.19.4、2.21.4、2.22.3 | 163/163 通过 |
-| 2.12.7、2.13.5、2.14.2、2.15.4 | 160/163：自引用数组、List、Map 抛 `StackOverflowError` |
-| 2.11.4 | 159/163：上述 3 条加 `injectedMapperIsUsed`（用例使用 2.12 才有的 `PropertyNamingStrategies`） |
-| 2.10.5、2.9.10.6 | 157/163：上述 3 条加 `number-char[]-NaN`（缺 `writeNumber(char[], int, int)`）、`charArrayNumberTextIsWritten`、`injectedMapperIsUsed` |
+| 2.16.1、2.17.2、2.18.11、2.19.4、2.21.4、2.22.3 | 164/164 通过 |
+| 2.12.7、2.13.5、2.14.2、2.15.4 | 161/164：自引用数组、List、Map 抛 `StackOverflowError` |
+| 2.11.4 | 160/164：上述 3 条加 `injectedMapperIsUsed`（用例使用 2.12 才有的 `PropertyNamingStrategies`） |
+| 2.10.5、2.9.10.6 | 158/164：上述 3 条加 `number-char[]-NaN`（缺 `writeNumber(char[], int, int)`）、`charArrayNumberTextIsWritten`、`injectedMapperIsUsed` |
+
+### 4. 变异门禁
+
+```bash
+mvn -B -ntp -pl wop-sdk-jackson test-compile org.pitest:pitest-maven:mutationCoverage
+```
+
+`WireFormat` 与 `JacksonBodyEncoder` 共 133 个变异体全部击杀。用例每次编码新建默认 mapper：
+PIT 在同一 JVM 内热替换类，共享的静态 mapper 会缓存旧序列化器，让变异体存活。
