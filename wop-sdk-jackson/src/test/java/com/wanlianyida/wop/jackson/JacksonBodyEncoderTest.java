@@ -21,7 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * JacksonBodyEncoder 契约：默认 mapper 与手写 {@code writeValueAsBytes} 同字节、
+ * JacksonBodyEncoder 契约：基础类型 DTO 与手写 {@code writeValueAsBytes} 同字节、
  * 尊重 {@code @JsonProperty} 改名、SPI 注册可被 {@link BodyEncoder#discover()} 发现，
  * 并端到端进入 WopClient 的 digest 链路。
  */
