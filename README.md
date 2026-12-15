@@ -181,10 +181,10 @@ RequestDraft draft = client.buildRequest("POST", "/gateway/order/create", dto, S
 | `LocalDateTime`、`LocalDate`、`Instant`、`OffsetDateTime`、`ZonedDateTime`、`java.util.Date`、`Calendar`、`java.sql.Timestamp`、`java.sql.Date` | `yyyy-MM-dd HH:mm:ss`；亚秒非零时追加 `.SSS`，更细部分截断；带时区的值换算到 +08:00 墙钟；`LocalDate` 与 `java.sql.Date` 为 `yyyy-MM-dd`（按 +08:00 日历日）；年份不在 1 至 9999 编码失败 |
 | `NaN`、`+Infinity`、`-Infinity`（含 `DoubleAdder` 与自定义 `Number` 的文本） | 编码失败 |
 | lambda、方法引用、动态代理、`AutoCloseable` 类型、循环引用、`java.time` 包中上表以外的类型（`LocalTime`、`Duration`、`Period`、`ChronoUnit` 等，含子包）、`java.sql.Time` | 编码失败 |
-| 继承链上没有任何实例字段的类（零属性的类、`new Object()`、匿名空类、零分量的 record） | `{}` |
-| 有实例字段但没有任何可见属性的类（全是 private 且没有 getter，或属性全被 `@JsonIgnore` / `@JsonIgnoreProperties` 丢弃） | 编码失败 |
+| 继承链上没有任何实例字段的类（零属性的类、`new Object()`、匿名空类、零分量的 record、仅 static 字段或普通方法、带 `@JsonIgnore` 方法或 getter 与 `@JsonIgnoreProperties` 的零字段类） | `{}` |
+| 有实例字段但没有任何可见属性的类（全是 private 且没有 getter，属性全被 `@JsonIgnore` / `@JsonIgnoreProperties` 丢弃，或 `transient` 字段） | 编码失败 |
 
-- 上表的日期时间类型与 `BigDecimal` 作 Map 键时输出同一文本；键位置与值位置遵守同一套拒绝规则（非有限的 `Double` / `Float` 键、拒绝类型作键都编码失败）。`Number` 子类作键同样校验：`DoubleAdder`、自定义 `Number` 的 `toString()` 不是 JSON 数字（如 `NaN`）就编码失败，有限值照常输出数字文本。
+- 上表的日期时间类型与 `BigDecimal` 作 Map 键时输出同一文本；键位置与值位置遵守同一套拒绝规则（非有限的 `Double` / `Float` 键、拒绝类型作键都编码失败）。`Number` 子类作键同样校验：`DoubleAdder`、自定义 `Number` 的 `toString()` 不是 JSON 数字（如 `NaN`）就编码失败，有限值照常输出数字文本。`Optional`、`OptionalInt`、`OptionalLong`、`OptionalDouble` 在值位置与 Map 键位置都编码失败；`BigDecimal` 键与值位置同样校验 scale 范围（`1E+9999`、`1E-9999` 放行，超出 ±9999 编码失败）。
 - 上表类型的输出不随 JVM 默认时区与地区变化。
 - `null`、空 Map、空集合保持原样（`null`、`{}`、`[]`）。
 - 上表的日期时间类型忽略 `@JsonFormat`；需要自定义格式时注入自己的 mapper。
@@ -211,8 +211,8 @@ WopClient client = WopClient.builder()
 
 `wop-sdk-jackson` 以 Jackson 2.18.11 构建与测试，`jackson-databind` 由商户自带（`provided`）。默认编码规则按 Jackson 版本分三档：
 
-- **2.16 及以上**：满足完整契约（2.16.1、2.17.2、2.19.4、2.21.4、2.22.3 全部通过；自引用容器由 Jackson 的嵌套深度约束拒绝，抛 `WopError`）。
-- **2.12 至 2.15**：除自引用数组 / List / Map 抛 `StackOverflowError`（不是 `WopError`）外满足契约。
+- **2.16 及以上**：满足完整契约（2.16.1、2.17.2、2.19.4、2.21.4、2.22.3 全部通过；自引用容器由 Jackson 的嵌套深度约束（默认 1000 层）拒绝，抛 `WopError`）。
+- **2.12 至 2.15**：自引用数组 / List / Map 与超出 JVM 栈深的嵌套抛 `StackOverflowError`（不是 `WopError`；无 1000 层写约束，嵌套上限依赖 JVM 栈），其余满足完整契约。
 - **2.11 及以下**：不满足，不要使用默认编码器。
 
 ## 密钥准备（D12 分发契约）

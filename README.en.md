@@ -140,10 +140,10 @@ platform contract (wop-specs appendix O6).
 | `LocalDateTime`, `LocalDate`, `Instant`, `OffsetDateTime`, `ZonedDateTime`, `java.util.Date`, `Calendar`, `java.sql.Timestamp`, `java.sql.Date` | `yyyy-MM-dd HH:mm:ss`; a non-zero sub-second appends `.SSS` with finer digits truncated; values with a zone are converted to the +08:00 wall clock; `LocalDate` and `java.sql.Date` are `yyyy-MM-dd` (the +08:00 calendar day); years outside 1 to 9999 fail to encode |
 | `NaN`, `+Infinity`, `-Infinity` (including `DoubleAdder` and custom `Number` text) | Encoding fails |
 | lambdas, method references, dynamic proxies, `AutoCloseable` types, circular references, types in the `java.time` package not listed above (`LocalTime`, `Duration`, `Period`, `ChronoUnit`, ..., subpackages included), `java.sql.Time` | Encoding fails |
-| Classes with no instance fields in the whole inheritance chain (zero-property classes, `new Object()`, anonymous empty classes, zero-component records) | `{}` |
-| Classes with instance fields but no visible properties (all private with no getters, or every property dropped by `@JsonIgnore` / `@JsonIgnoreProperties`) | Encoding fails |
+| Classes with no instance fields in the whole inheritance chain (zero-property classes, `new Object()`, anonymous empty classes, zero-component records, static fields or plain methods only, zero-field classes with `@JsonIgnore` methods or getters or `@JsonIgnoreProperties`) | `{}` |
+| Classes with instance fields but no visible properties (all private with no getters, every property dropped by `@JsonIgnore` / `@JsonIgnoreProperties`, or `transient` fields) | Encoding fails |
 
-- The date-time types and `BigDecimal` in the table above produce the same text when used as Map keys; the key path applies the same rejection rules as the value path (non-finite `Double` / `Float` keys and rejected types as keys fail to encode). `Number` subclasses used as keys are validated the same way: a `DoubleAdder` or custom `Number` whose `toString()` is not a JSON number (such as `NaN`) fails to encode; finite values output their numeric text.
+- The date-time types and `BigDecimal` in the table above produce the same text when used as Map keys; the key path applies the same rejection rules as the value path (non-finite `Double` / `Float` keys and rejected types as keys fail to encode). `Number` subclasses used as keys are validated the same way: a `DoubleAdder` or custom `Number` whose `toString()` is not a JSON number (such as `NaN`) fails to encode; finite values output their numeric text. `Optional`, `OptionalInt`, `OptionalLong` and `OptionalDouble` fail to encode as values and as Map keys; `BigDecimal` keys validate the scale range like values (`1E+9999` and `1E-9999` pass, beyond ±9999 fails).
 - The output of the types in the table does not depend on the JVM default time zone or locale.
 - `null`, empty Maps and empty collections stay as they are (`null`, `{}`, `[]`).
 - The date-time types above ignore `@JsonFormat`; inject your own mapper when you need another format.
@@ -172,8 +172,8 @@ the SDK never falls back to `toString()`.
 `wop-sdk-jackson` is built and tested with Jackson 2.18.11; `jackson-databind` is yours to provide (`provided`). The default
 encoding rules have three tiers by Jackson version:
 
-- **2.16 and above**: full contract (passes every test on 2.16.1, 2.17.2, 2.19.4, 2.21.4 and 2.22.3; self-referencing containers are rejected by Jackson's nesting depth constraint and throw `WopError`).
-- **2.12 to 2.15**: meets the contract except that self-referencing arrays / Lists / Maps throw `StackOverflowError` (not `WopError`).
+- **2.16 and above**: full contract (passes every test on 2.16.1, 2.17.2, 2.19.4, 2.21.4 and 2.22.3; self-referencing containers are rejected by Jackson's nesting depth constraint (default 1000 levels) and throw `WopError`).
+- **2.12 to 2.15**: self-referencing arrays / Lists / Maps and nesting deeper than the JVM stack throw `StackOverflowError` (not `WopError`; no 1000-level write constraint, the nesting limit depends on the JVM stack); the rest of the contract holds.
 - **2.11 and below**: does not meet the contract; do not use the default encoder.
 
 ## Key Preparation (D12 distribution contract)

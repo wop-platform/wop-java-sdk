@@ -65,14 +65,18 @@ Jackson 自带序列化器的 `toString()`（按 JVM 默认时区），改按 +0
 `String`、`Integer`、`BigDecimal` 与上述日期时间类型作键时，输出与值位置相同的文本。键路径与值路径共用
 同一套拒绝规则：`BeanSerializerModifier.modifyKeySerializer` 与 `modifySerializer` 对同一组类型返回拒绝序列化器。
 `Double` 与 `Float` 键按有限值校验，非有限值拒绝。`Number` 子类（`DoubleAdder`、自定义 `Number` 等）作键时
-`toString()` 按 RFC 8259 数字文法校验，不是 JSON 数字就拒绝，有限值输出数字文本。
+`toString()` 按 RFC 8259 数字文法校验，不是 JSON 数字就拒绝，有限值输出数字文本。`Optional`、`OptionalInt`、
+`OptionalLong`、`OptionalDouble` 作键（动态键与声明键类型）与值位置同样拒绝。`BigDecimal` 键与值位置同样校验
+scale 范围：超出 ±9999 拒绝，`1E+9999` 与 `1E-9999` 放行，`-0.00` 输出 `0.00`。
 
 ### 零属性类输出 `{}`，丢数据的类拒绝
 
-关闭 `FAIL_ON_EMPTY_BEANS`。继承链上没有任何实例字段的类输出 `{}`：零属性的类、`new Object()`、匿名空类、
-零分量的 record。有实例字段但没有任何可见属性的类拒绝编码：全 private 且无 getter，属性全被 `@JsonIgnore`
-或 `@JsonIgnoreProperties` 丢弃；这类类会静默丢掉数据。判定在 `BeanSerializerModifier.updateBuilder`：
-`builder.hasProperties()` 与 `builder.getAnyGetter()` 皆为空时反射检查继承链上的实例字段。带 `@JsonAnyGetter`
+关闭 `FAIL_ON_EMPTY_BEANS`。判定只看继承链上是否存在非 static、非 synthetic 的实例字段。
+继承链上没有任何实例字段的类输出 `{}`：零属性的类、`new Object()`、匿名空类、零分量的 record、仅 static 字段或
+普通方法的类，以及带 `@JsonIgnore` 方法、`@JsonIgnore` getter 或 `@JsonIgnoreProperties` 的零字段类。
+有实例字段但没有任何可见属性的类拒绝编码：全 private 且无 getter，属性被 `@JsonIgnore` 或 `@JsonIgnoreProperties`
+丢弃，`transient` 字段；这类类会静默丢掉数据。判定在 `BeanSerializerModifier.updateBuilder`：
+`builder.hasProperties()` 与 `builder.getAnyGetter()` 皆为空时调用 `hasInstanceFields`。带 `@JsonAnyGetter`
 的类放行。Jackson 标记为不可序列化的自身类型（`ToEmptyObjectSerializer`）拒绝编码。`null`、空 Map、空数组保持原样。
 
 ### 闭包、动态代理与资源
@@ -92,8 +96,8 @@ JDK 8、17、21、27 上均成立）、`Proxy.isProxyClass` 与 `AutoCloseable`�
 
 | Jackson | 默认 mapper |
 |---|---|
-| 2.16 及以上 | 满足 O6 完整契约；自引用数组 / List / Map 由 Jackson 2.16 的嵌套深度约束拒绝，包成配置类错误 |
-| 2.12 至 2.15 | 除自引用数组 / List / Map 抛 `StackOverflowError`（不是 `WopError`）外满足契约 |
+| 2.16 及以上 | 满足 O6 完整契约；自引用数组 / List / Map 由 Jackson 2.16 的嵌套深度约束（默认 1000 层）拒绝，包成配置类错误 |
+| 2.12 至 2.15 | 自引用数组 / List / Map 与超出 JVM 栈深的嵌套抛 `StackOverflowError`（不是 `WopError`；无 1000 层写约束，嵌套上限依赖 JVM 栈），其余满足完整契约 |
 | 2.11 及以下 | 不满足，不要用默认编码器：自引用容器抛 `StackOverflowError`；2.9 与 2.10 没有 `writeNumber(char[], int, int)`，`char[]` 路径抛 `AbstractMethodError` |
 
 ## 证据
@@ -106,8 +110,8 @@ mvn -B -ntp -pl wop-sdk-core,wop-sdk-jackson verify
 
 `WireFormatTest` 按跨语言向量 V1–V14 断言编码后的字节，期望值写死在用例里：V1–V7 日期时间（五个 java.time
 类型、`java.util.Date`、`Calendar`、`java.sql.Date`、`java.sql.Timestamp`，含 `java.sql.Date` 年份 1 与 9999 边界
-的值位置、字段与键位置），V8–V10 十进制，V11 整数，V13 二进制浮点往返读回相等。另断言：声明类型的字段、
-嵌套在 List / Map 内的值、Map 键与键位置的拒绝规则、`Number` 子类作键的有限值输出（`DoubleAdder`、`AtomicInteger`、`BigDecimal`，含声明键类型 `Map<DoubleAdder, Integer>`、`Map<Number, Integer>`）、
+的值位置、字段与键位置，`9999-12-31T15:59:59Z` 换算到 `9999-12-31 23:59:59`），V8–V10 十进制，V11 整数，V13 二进制浮点往返读回相等。另断言：声明类型的字段、
+嵌套在 List / Map 内的值、Map 键与键位置的拒绝规则、`Number` 子类作键的有限值输出（`DoubleAdder`、`AtomicInteger`、`BigDecimal`，含声明键类型 `Map<DoubleAdder, Integer>`、`Map<Number, Integer>`）、`BigDecimal` 键 scale 上界 `1E+9999` 与 `1E-9999` 通过（`-0.00` 输出 `0.00`）、零字段类带 `@JsonIgnore` 方法 / `@JsonIgnore` getter / `@JsonIgnoreProperties` 输出 `{}`、
 `Date` 家族与 java.time 类型忽略 `@JsonFormat`（含 `locale`、`pattern`、`timezone`、`shape=NUMBER` 与 `STRING`）、
 零属性类与匿名空类输出 `{}`、带 `@JsonAnyGetter` 的类正常输出、private 字段配 public getter 的 bean 正常输出、
 注入的 mapper 保持原行为（含关闭 `FAIL_ON_EMPTY_BEANS` 后零属性的类输出 `{}`）、并发编码输出一致、
@@ -120,26 +124,26 @@ JVM 默认时区与地区不影响结果、年份 -1 / 0 / 10000 拒绝、`BigDe
 `WireFormatErrorTest` 把 V12（`NaN`、±Inf；double / float；Map 值、字段、根值、数组、`JsonNode`；
 `DoubleAdder`；自定义 `Number` 文本；`char[]` 数字文本；键 `Double` / `Float` 非有限值）与 V14（`java.sql.Date`
 年份 0 / -1 / 10000 的值位置、嵌套字段与键位置；`Number` 子类作键的 `NaN` / `±Infinity` / 非法文本（`Map<Object, Object>`
-动态键、`Map<DoubleAdder, Integer>`、`Map<Number, Integer>`）；lambda、
+动态键、`Map<DoubleAdder, Integer>`、`Map<Number, Integer>`）；`Optional` / `OptionalInt` / `OptionalLong` / `OptionalDouble` 作键；`BigDecimal` 键 `1E+10000` / `1E-10000`（声明键与动态键）；`9999-12-31T16:00:00Z` 换算后年份 10000；lambda、
 方法引用、动态代理、资源、`ObjectMapper::new`、循环引用与自引用数组 / List / Map、未注册的 java.time 类型
-值位置与键位置、`java.sql.Time`、全 private 字段的类、被 `@JsonIgnore` 或 `@JsonIgnoreProperties` 丢弃属性的类）
+值位置与键位置、`java.sql.Time`、全 private 字段的类、有实例字段但被 `@JsonIgnore` 或 `@JsonIgnoreProperties` 丢弃属性的类、`transient` 字段的类）
 逐条送进 `buildRequest` 与 `execute`，断言 `category == configuration`，并以计数时钟、计数 nonce 与计数
 Transport 证明未读取签名所需的时钟与 nonce、未发送请求。对照用例证明合法 body 会读取时钟与 nonce 并到达 Transport。
 
-`wop-sdk-core` 537 条用例、`wop-sdk-jackson` 188 条用例全过；两模块 JaCoCo 行与分支覆盖率均为 1.00。
+`wop-sdk-core` 537 条用例、`wop-sdk-jackson` 205 条用例全过；两模块 JaCoCo 行与分支覆盖率均为 1.00。
 同一条 `verify` 在 JDK 8、17、21 上各跑一遍，结果相同。
 
 ### 3. Jackson 版本矩阵
 
-对 `WireFormatTest`、`WireFormatErrorTest`、`JacksonBodyEncoderTest` 共 188 条用例，以
+对 `WireFormatTest`、`WireFormatErrorTest`、`JacksonBodyEncoderTest` 共 205 条用例，以
 `-Djackson.version=<版本>` 实跑：
 
 | 版本 | 结果 |
 |---|---|
-| 2.16.1、2.17.2、2.18.11、2.19.4、2.21.4、2.22.3 | 188/188 通过 |
-| 2.12.7、2.13.5、2.14.2、2.15.4 | 185/188：自引用数组、List、Map 抛 `StackOverflowError` |
-| 2.11.4 | 184/188：上述 3 条加 `injectedMapperIsUsed`（用例使用 2.12 才有的 `PropertyNamingStrategies`） |
-| 2.10.5、2.9.10.6 | 182/188：上述 3 条加 `number-char[]-NaN`（缺 `writeNumber(char[], int, int)`）、`charArrayNumberTextIsWritten`、`injectedMapperIsUsed` |
+| 2.16.1、2.17.2、2.18.11、2.19.4、2.21.4、2.22.3 | 205/205 通过 |
+| 2.12.7、2.13.5、2.14.2、2.15.4 | 202/205：自引用数组、List、Map 抛 `StackOverflowError` |
+| 2.11.4 | 201/205：上述 3 条加 `injectedMapperIsUsed`（用例使用 2.12 才有的 `PropertyNamingStrategies`） |
+| 2.10.5、2.9.10.6 | 199/205：上述 3 条加 `number-char[]-NaN`（缺 `writeNumber(char[], int, int)`）、`charArrayNumberTextIsWritten`、`injectedMapperIsUsed` |
 
 ### 4. 变异门禁
 
