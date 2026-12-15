@@ -41,6 +41,10 @@ WOP 网关商户侧官方 Java 客户端：封装协议核心（签名 / 摘要 
 `config/wopSdkConfig.json`（外置部署，勿提交密钥）示例字段：`appKey`、`suite`、双钥、`serverRoot`、
 可选 `backupServerRoots` 与 `httpClient`（`connectTimeout` / `readTimeout` / `maxRetryCount`）。
 
+Failover 候选为 `[serverRoot] ++ backupServerRoots`（去重保序）。仅连接阶段失败（DNS 不可达 /
+连接拒绝 / 路由不可达 / 连接超时）切下一台，读超时与任何 HTTP 状态码都不重试；上限
+`1 + min(maxRetryCount, 候选数 - 1)`。自定义 Transport 仅实现单参 `send` 时降级为单次投递。
+
 ```bash
 export WOP_SDK_CONFIG=/etc/wop/wopSdkConfig.json
 # 或 JVM 优先级更高：
