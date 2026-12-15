@@ -85,6 +85,8 @@ public final class WopClient {
     private final Supplier<String> requestIdGen;
     private final SecureRandom random;
     private final BodyEncoder bodyEncoder;
+    /** SPI 发现的编码器缓存（Builder 未显式注入时首次用到对象 body 才发现）。 */
+    private volatile BodyEncoder discoveredBodyEncoder;
 
     /** 出向日志（附录 I/I3 日志义务）：JUL 零依赖，INFO 级打印最终透传头值。 */
     private static final java.util.logging.Logger OUT_LOG =
@@ -284,10 +286,10 @@ public final class WopClient {
         if (body instanceof String) {
             return ((String) body).getBytes(StandardCharsets.UTF_8);
         }
-        BodyEncoder encoder = bodyEncoder;
+        BodyEncoder encoder = bodyEncoder != null ? bodyEncoder : discoveredBodyEncoder;
         if (encoder == null) {
-            throw new WopSdkException("请求 body 为对象，但未配置 BodyEncoder：请引入 wop-sdk-jackson 模块"
-                    + "（META-INF/services/com.wanlianyida.wop.BodyEncoder），或经 WopClient.Builder.bodyEncoder 显式指定");
+            encoder = BodyEncoder.discover();
+            discoveredBodyEncoder = encoder;
         }
         try {
             return encoder.encode(body);

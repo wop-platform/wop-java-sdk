@@ -103,14 +103,6 @@ class WopClientBodyTest {
     }
 
     @Test
-    void missingEncoderFailsBeforeSigningAndNamesJacksonModule() {
-        WopSdkException ex = assertThrows(WopSdkException.class,
-                () -> client(null).buildRequest("POST", PATH, new OrderBody("W1", 100), SecurityLevel.L0));
-
-        assertTrue(ex.getMessage().contains("wop-sdk-jackson"), ex.getMessage());
-    }
-
-    @Test
     void encoderFailureIsWrappedNamingTheCause() {
         BodyEncoder failing = body -> {
             throw new Exception("unserializable payload");

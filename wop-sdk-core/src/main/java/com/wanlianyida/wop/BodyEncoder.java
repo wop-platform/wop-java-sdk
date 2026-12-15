@@ -1,5 +1,10 @@
 package com.wanlianyida.wop;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.ServiceConfigurationError;
+import java.util.ServiceLoader;
+
 /**
  * 请求 body 编码 SPI：把 DTO / Map / List 等对象编码为线上报文字节。
  * <p>
@@ -9,6 +14,8 @@ package com.wanlianyida.wop;
  * {@link WopClient.Builder#bodyEncoder} 显式指定。
  * <p>
  * 实现可以是无状态的，也可捕获商户自己的序列化配置（如自定义 ObjectMapper）。
+ * 依赖方向为 适配器 → core，故发现走 ServiceLoader：适配器模块经
+ * {@code META-INF/services/com.wanlianyida.wop.BodyEncoder} 注册实现。
  */
 @FunctionalInterface
 public interface BodyEncoder {
@@ -22,4 +29,49 @@ public interface BodyEncoder {
      *                   {@link WopSdkException} 并保留原因
      */
     byte[] encode(Object body) throws Exception;
+
+    /**
+     * 发现 classpath 上的 BodyEncoder（线程上下文 ClassLoader 优先，回退本类 ClassLoader，
+     * 与 {@link TransportFactory#discover()} 同一 classpath 读取约定）。
+     */
+    static BodyEncoder discover() {
+        ClassLoader tccl = Thread.currentThread().getContextClassLoader();
+        if (tccl != null) {
+            try {
+                return discover(tccl);
+            } catch (WopSdkException e) {
+                if (!e.getMessage().startsWith("classpath 未发现 BodyEncoder")) {
+                    throw e;
+                }
+            }
+        }
+        return discover(BodyEncoder.class.getClassLoader());
+    }
+
+    /**
+     * 显式 ClassLoader 版本（测试与隔离类加载环境使用）：恰一即用，零个与多个均 fail-fast。
+     */
+    static BodyEncoder discover(ClassLoader classLoader) {
+        List<BodyEncoder> found = new ArrayList<>();
+        try {
+            for (BodyEncoder encoder : ServiceLoader.load(BodyEncoder.class, classLoader)) {
+                found.add(encoder);
+            }
+        } catch (ServiceConfigurationError e) {
+            throw new WopSdkException("BodyEncoder SPI 注册项加载失败: " + e.getMessage(), e);
+        }
+        if (found.isEmpty()) {
+            throw new WopSdkException("classpath 未发现 BodyEncoder（查找方式：META-INF/services/"
+                    + BodyEncoder.class.getName() + "）；请引入 wop-sdk-jackson 模块");
+        }
+        if (found.size() == 1) {
+            return found.get(0);
+        }
+        List<String> names = new ArrayList<>();
+        for (BodyEncoder encoder : found) {
+            names.add(encoder.getClass().getName());
+        }
+        throw new WopSdkException("classpath 存在多个 BodyEncoder（" + String.join(", ", names)
+                + "）；请经 WopClient.Builder.bodyEncoder 显式指定");
+    }
 }
