@@ -122,6 +122,10 @@ public final class WireFormatErrorTest {
     static final class EmptyBean {
     }
 
+    static final class PrivateFields {
+        private final String name = "x";
+    }
+
     static final class ErrorVector {
         final String id;
         final Supplier<Object> body;
@@ -169,6 +173,7 @@ public final class WireFormatErrorTest {
                 new ErrorVector("V14-LocalTime", () -> LocalTime.of(17, 0)),
                 new ErrorVector("V14-Duration", () -> Duration.ofSeconds(1)),
                 new ErrorVector("V14-empty-dto", EmptyBean::new),
+                new ErrorVector("V14-private-fields-without-getter", PrivateFields::new),
                 new ErrorVector("V14-Object", Object::new));
     }
 

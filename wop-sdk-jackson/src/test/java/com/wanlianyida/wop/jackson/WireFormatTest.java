@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.JsonSerializer;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializerProvider;
+import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.databind.module.SimpleModule;
 import com.fasterxml.jackson.databind.ser.std.StdSerializer;
 import com.wanlianyida.wop.BodyEncoder;
@@ -135,6 +136,30 @@ public final class WireFormatTest {
         assertEquals("[]", encode(new Object[0]));
         assertEquals("{\"v\":null}", encode(Collections.singletonMap("v", null)));
         assertEquals("{\"a\":null}", encode(new NullField()));
+    }
+
+    @Test
+    void beanWithPublicGetterIsEncoded() throws Exception {
+        assertEquals("{\"name\":\"x\"}", encode(new PrivateFieldWithGetter()));
+    }
+
+    @Test
+    void injectedMapperDecidesEmptyBeans() throws Exception {
+        ObjectMapper lenient = new ObjectMapper().disable(SerializationFeature.FAIL_ON_EMPTY_BEANS);
+
+        assertEquals("{}", new String(new JacksonBodyEncoder(lenient).encode(new EmptyBean()),
+                StandardCharsets.UTF_8));
+    }
+
+    static final class EmptyBean {
+    }
+
+    static final class PrivateFieldWithGetter {
+        private final String name = "x";
+
+        public String getName() {
+            return name;
+        }
     }
 
     static final class NullField {
