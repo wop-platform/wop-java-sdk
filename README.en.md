@@ -140,15 +140,18 @@ platform contract (wop-specs appendix O6); every other type keeps Jackson's defa
 | `LocalDateTime`, `LocalDate`, `Instant`, `OffsetDateTime`, `ZonedDateTime`, `java.util.Date` | `yyyy-MM-dd HH:mm:ss`; a non-zero sub-second appends `.SSS` with finer digits truncated; values with a zone are converted to the +08:00 wall clock; `LocalDate` is `yyyy-MM-dd` |
 | `NaN`, `+Infinity`, `-Infinity` | Encoding fails |
 | lambdas, method references, dynamic proxies, `AutoCloseable` types, circular references, other java.time types (`LocalTime`, `Duration`, ...) | Encoding fails |
+| Classes without serializable properties: zero-property classes, classes with only private fields and no getters | Encoding fails (Jackson `FAIL_ON_EMPTY_BEANS`) |
 
 - The date-time types and `BigDecimal` in the table above produce the same text when used as Map keys.
-- The result does not depend on the JVM default time zone or locale.
+- The output of the types in the table does not depend on the JVM default time zone or locale.
+- `null`, empty Maps and empty collections stay as they are (`null`, `{}`, `[]`).
 - The java.time types above ignore `@JsonFormat`; `@JsonFormat` on `java.util.Date` (`pattern`, `timezone`, `shape`) keeps working.
 
 ### Taking Over with a Custom Mapper
 
 Inject your own mapper when you need other serialization settings. The SDK never changes the injected mapper; it decides
-the wire bytes and which values fail to encode.
+the wire bytes and which values fail to encode. To write a class without serializable properties as `{}`, inject a
+custom mapper with `FAIL_ON_EMPTY_BEANS` disabled.
 
 ```java
 ObjectMapper mapper = new ObjectMapper().registerModule(new JavaTimeModule());  // jackson-datatype-jsr310 is yours to provide

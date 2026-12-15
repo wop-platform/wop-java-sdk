@@ -182,14 +182,17 @@ RequestDraft draft = client.buildRequest("POST", "/gateway/order/create", dto, S
 | `LocalDateTime`、`LocalDate`、`Instant`、`OffsetDateTime`、`ZonedDateTime`、`java.util.Date` | `yyyy-MM-dd HH:mm:ss`；亚秒非零时追加 `.SSS`，更细部分截断；带时区的值换算到 +08:00 墙钟；`LocalDate` 为 `yyyy-MM-dd` |
 | `NaN`、`+Infinity`、`-Infinity` | 编码失败 |
 | lambda、方法引用、动态代理、`AutoCloseable` 类型、循环引用、其余 java.time 类型（`LocalTime`、`Duration` 等） | 编码失败 |
+| 没有可序列化属性的类：零属性的类，只有 private 字段且没有 getter 的类 | 编码失败（Jackson `FAIL_ON_EMPTY_BEANS`） |
 
 - 上表的日期时间类型与 `BigDecimal` 作 Map 键时输出同一文本。
-- 结果不随 JVM 默认时区与地区变化。
+- 上表类型的输出不随 JVM 默认时区与地区变化。
+- `null`、空 Map、空集合保持原样（`null`、`{}`、`[]`）。
 - 上表的 java.time 类型忽略 `@JsonFormat`；`java.util.Date` 上的 `@JsonFormat`（`pattern`、`timezone`、`shape`）照常生效。
 
 ### 自定义 mapper 接管
 
 需要其他序列化配置时注入自己的 mapper。SDK 不改动注入的 mapper；线上字节与哪些值编码失败由该 mapper 决定。
+要把没有可序列化属性的类输出成 `{}`，注入关闭 `FAIL_ON_EMPTY_BEANS` 的自定义 mapper。
 
 ```java
 ObjectMapper mapper = new ObjectMapper().registerModule(new JavaTimeModule());  // jackson-datatype-jsr310 由商户自带

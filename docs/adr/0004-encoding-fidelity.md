@@ -51,7 +51,9 @@
 Jackson 2.18 把 lambda、方法引用与动态代理序列化成零属性的 bean（`{}`）或调用其 getter 得到的对象，不报错。
 `WireFormat` 以 `BeanSerializerModifier` 判断三类：合成类（lambda 与方法引用，`Class.isSynthetic` 在
 JDK 8、17、21、27 上均成立）、`Proxy.isProxyClass` 与 `AutoCloseable`，把它们的 bean 序列化器换成抛错的序列化器。
-普通空 DTO 保持 Jackson 原生的 `FAIL_ON_EMPTY_BEANS` 报错；`null`、空 Map、空数组保持原样。
+普通 bean 保持 Jackson 原生的 `FAIL_ON_EMPTY_BEANS` 报错，与 rc.1 相同：零属性的类、只有 private 字段且没有
+getter 的类都抛 `InvalidDefinitionException`。需要输出 `{}` 的调用方注入关闭该特性的自定义 mapper。
+`null`、空 Map、空数组保持原样。
 
 **不做**：
 
@@ -70,13 +72,13 @@ mvn -B -ntp -pl wop-sdk-core,wop-sdk-jackson verify
 `WireFormatTest` 按跨语言向量 V1–V14 断言编码后的字节，期望值写死在用例里：V1–V7 日期时间（五个 java.time
 类型与 `java.util.Date`），V8–V10 十进制，V11 整数，V13 二进制浮点往返读回相等。另断言：声明类型的字段、
 嵌套在 List / Map 内的值、Map 键、`Date` 上的 `@JsonFormat`（`pattern`、`timezone`、`shape=NUMBER`、
-`shape=STRING`）、java.time 类型忽略 `@JsonFormat`、注入的 mapper 保持原行为、并发编码输出一致、
-JVM 默认时区与地区不影响结果。
+`shape=STRING`）、java.time 类型忽略 `@JsonFormat`、注入的 mapper 保持原行为（含关闭 `FAIL_ON_EMPTY_BEANS` 后
+零属性的类输出 `{}`）、private 字段配 public getter 的 bean 正常输出、并发编码输出一致、JVM 默认时区与地区不影响结果。
 
 ### 2. 构造期报错（`WireFormatErrorTest`）
 
 `WireFormatErrorTest` 把 V12（`NaN`、±Inf；double / float；Map 值、字段、根值、数组、`JsonNode`）与 V14
-（lambda、方法引用、动态代理、资源、循环引用、`LocalTime`、`Duration`）逐条送进 `buildRequest` 与 `execute`，
+（lambda、方法引用、动态代理、资源、循环引用、`LocalTime`、`Duration`、零属性的类、只有 private 字段的类、`Object`）逐条送进 `buildRequest` 与 `execute`，
 断言 `category == configuration`，并以计数时钟、计数 nonce 与计数 Transport 证明未读取签名所需的时钟与
 nonce、未发送请求。对照用例证明合法 body 会读取时钟与 nonce 并到达 Transport。
 
