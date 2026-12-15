@@ -58,7 +58,10 @@ public interface BodyEncoder {
                 found.add(encoder);
             }
         } catch (ServiceConfigurationError e) {
-            throw WopError.configuration("BodyEncoder SPI 注册项加载失败: " + e.getMessage(), e);
+            Throwable cause = e.getCause();
+            String detail = cause == null ? "" : "（原因：" + cause + "）";
+            throw WopError.configuration("BodyEncoder SPI 注册项加载失败: " + e.getMessage() + detail
+                    + "；若使用 wop-sdk-jackson 请自行引入 jackson-databind", e);
         }
         if (found.isEmpty()) {
             throw WopError.configuration("classpath 未发现 BodyEncoder（查找方式：META-INF/services/"

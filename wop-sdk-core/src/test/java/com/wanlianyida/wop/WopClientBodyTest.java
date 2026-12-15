@@ -86,6 +86,39 @@ class WopClientBodyTest {
     }
 
     @Test
+    void nonAsciiStringBodyIsSentAsUtf8Verbatim() throws Exception {
+        String text = "{\"name\":\"张三\",\"tag\":\"🚚\"}";
+        byte[] expected = text.getBytes(StandardCharsets.UTF_8);
+        RequestDraft draft = client(ENCODER).buildRequest("POST", PATH, text, SecurityLevel.L0);
+
+        assertArrayEquals(expected, draft.wireBody());
+        assertFalse(draft.wireBody()[0] == '"', "字符串 body 不得被 JSON 引号包裹");
+        assertEquals("sha-256 " + sha256Hex(expected), draft.headers().get("x-wop-content-digest"));
+    }
+
+    @Test
+    void objectOverloadSendsNonAsciiStringAsRawUtf8() throws Exception {
+        String text = "{\"name\":\"张三\",\"tag\":\"🚚\"}";
+        byte[] expected = text.getBytes(StandardCharsets.UTF_8);
+        Object body = text;
+        RequestDraft draft = client(ENCODER).buildRequest("POST", PATH, body, SecurityLevel.L0);
+
+        assertArrayEquals(expected, draft.wireBody());
+        assertFalse(draft.wireBody()[0] == '"', "Object 重载对 String 也是原文，不得 JSON 引号包裹");
+        assertEquals("sha-256 " + sha256Hex(expected), draft.headers().get("x-wop-content-digest"));
+    }
+
+    @Test
+    void l2RejectsNullAndEmptyBodyAsConfiguration() {
+        WopError nullEx = assertThrows(WopError.class,
+                () -> client(ENCODER).buildRequest("POST", PATH, (Object) null, SecurityLevel.L2));
+        assertEquals(WopError.Category.configuration, nullEx.category());
+        WopError emptyEx = assertThrows(WopError.class,
+                () -> client(ENCODER).buildRequest("POST", PATH, new byte[0], SecurityLevel.L2));
+        assertEquals(WopError.Category.configuration, emptyEx.category());
+    }
+
+    @Test
     void nullAndEmptyBodiesCarryNoDigestHeader() {
         assertNoBody(client(ENCODER).buildRequest("GET", GET_PATH, (Object) null, SecurityLevel.L0));
         assertNoBody(client(ENCODER).buildRequest("POST", PATH, new byte[0], SecurityLevel.L0));

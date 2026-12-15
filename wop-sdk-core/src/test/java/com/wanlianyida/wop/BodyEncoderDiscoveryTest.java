@@ -123,6 +123,21 @@ class BodyEncoderDiscoveryTest {
     }
 
     @Test
+    void missingProviderDependencyIsNamedInMessage(@TempDir Path tempDir) throws IOException {
+        writeServices(tempDir, MissingDependencyBodyEncoder.class.getName());
+        try (URLClassLoader loader = overlay(tempDir)) {
+            WopError ex = assertThrows(WopError.class, () -> BodyEncoder.discover(loader));
+            assertEquals(WopError.Category.configuration, ex.category());
+            assertTrue(ex.getMessage().contains("BodyEncoder SPI 注册项加载失败"), ex.getMessage());
+            assertTrue(ex.getMessage().contains("NoClassDefFoundError"), ex.getMessage());
+            assertTrue(ex.getMessage().contains("com/fasterxml/jackson/databind/ObjectMapper"),
+                    ex.getMessage());
+            assertTrue(ex.getMessage().contains("jackson-databind"), ex.getMessage());
+            assertNotNull(ex.getCause(), "底层异常必须保留为原因");
+        }
+    }
+
+    @Test
     void clientDiscoversEncoderLazilyAndReusesIt() {
         WopClient client = clientWithoutEncoder();
         byte[] first = client.buildRequest("POST", PATH, Collections.singletonMap("a", 1),

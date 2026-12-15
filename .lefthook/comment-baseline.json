@@ -57,6 +57,7 @@
 "wop-sdk-core/src/test/java/com/wanlianyida/wop/FailoverTransportTest.java": 1,
 "wop-sdk-core/src/test/java/com/wanlianyida/wop/FaultInjectionTest.java": 21,
 "wop-sdk-core/src/test/java/com/wanlianyida/wop/InteropConformanceTest.java": 44,
+"wop-sdk-core/src/test/java/com/wanlianyida/wop/MissingDependencyBodyEncoder.java": 1,
 "wop-sdk-core/src/test/java/com/wanlianyida/wop/MutationKillClientTest.java": 11,
 "wop-sdk-core/src/test/java/com/wanlianyida/wop/MutationKillValueHashTest.java": 4,
 "wop-sdk-core/src/test/java/com/wanlianyida/wop/TestAlphaTransportFactory.java": 5,
