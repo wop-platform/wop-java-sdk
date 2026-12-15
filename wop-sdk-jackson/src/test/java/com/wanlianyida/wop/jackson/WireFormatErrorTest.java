@@ -161,10 +161,16 @@ public final class WireFormatErrorTest {
     static final class ErrorVector {
         final String id;
         final Supplier<Object> body;
+        final String detail;
 
         ErrorVector(String id, Supplier<Object> body) {
+            this(id, body, null);
+        }
+
+        ErrorVector(String id, Supplier<Object> body, String detail) {
             this.id = id;
             this.body = body;
+            this.detail = detail;
         }
 
         @Override
@@ -175,7 +181,8 @@ public final class WireFormatErrorTest {
 
     static Stream<ErrorVector> errorVectors() {
         return Stream.concat(Stream.of(
-                new ErrorVector("V12-map-double-NaN", () -> Collections.singletonMap("v", Double.NaN)),
+                new ErrorVector("V12-map-double-NaN", () -> Collections.singletonMap("v", Double.NaN),
+                        "非有限浮点数 NaN 不能编码为 JSON"),
                 new ErrorVector("V12-map-double-PositiveInfinity",
                         () -> Collections.singletonMap("v", Double.POSITIVE_INFINITY)),
                 new ErrorVector("V12-map-double-NegativeInfinity",
@@ -198,7 +205,8 @@ public final class WireFormatErrorTest {
                 new ErrorVector("V12-number-NaN", () -> new WireFormatTest.TextNumber("NaN")),
                 new ErrorVector("V12-number-PositiveInfinity", () -> new WireFormatTest.TextNumber("Infinity")),
                 new ErrorVector("V12-number-NegativeInfinity", () -> new WireFormatTest.TextNumber("-Infinity")),
-                new ErrorVector("V12-key-Double-NaN", () -> Collections.singletonMap(Double.NaN, "x")),
+                new ErrorVector("V12-key-Double-NaN", () -> Collections.singletonMap(Double.NaN, "x"),
+                        "非有限浮点数 NaN 不能编码为 JSON"),
                 new ErrorVector("V12-key-Double-PositiveInfinity",
                         () -> Collections.singletonMap(Double.POSITIVE_INFINITY, "x")),
                 new ErrorVector("V12-key-Float-NaN", () -> Collections.singletonMap(Float.NaN, "x")),
@@ -226,7 +234,8 @@ public final class WireFormatErrorTest {
                 new ErrorVector("V14-ChronoUnit", () -> ChronoUnit.SECONDS),
                 new ErrorVector("V14-DateTimeFormatter", () -> DateTimeFormatter.ISO_DATE),
                 new ErrorVector("V14-sql.Time", () -> new java.sql.Time(1797325200123L)),
-                new ErrorVector("V14-key-LocalTime", () -> Collections.singletonMap(LocalTime.of(17, 0), 1)),
+                new ErrorVector("V14-key-LocalTime", () -> Collections.singletonMap(LocalTime.of(17, 0), 1),
+                        "类型 java.time.LocalTime 不能编码为 JSON"),
                 new ErrorVector("V14-key-Duration", () -> Collections.singletonMap(Duration.ofSeconds(1), 1)),
                 new ErrorVector("V14-key-Period", () -> Collections.singletonMap(Period.ofDays(1), 1)),
                 new ErrorVector("V14-key-Year", () -> Collections.singletonMap(Year.of(2026), 1)),
@@ -239,8 +248,10 @@ public final class WireFormatErrorTest {
                 new ErrorVector("V14-key-proxy", () -> Collections.singletonMap(Proxy.newProxyInstance(
                         WireFormatErrorTest.class.getClassLoader(), new Class<?>[] {Named.class},
                         (proxy, method, args) -> "p"), 1)),
-                new ErrorVector("V14-key-Writer", () -> Collections.singletonMap(new StringWriter(), 1)),
-                new ErrorVector("V14-private-fields-without-getter", PrivateFields::new),
+                new ErrorVector("V14-key-Writer", () -> Collections.singletonMap(new StringWriter(), 1),
+                        "类型 java.io.StringWriter 不能编码为 JSON"),
+                new ErrorVector("V14-private-fields-without-getter", PrivateFields::new,
+                        "类型 " + PrivateFields.class.getName() + " 不能编码为 JSON"),
                 new ErrorVector("V14-private-fields-nested-list", () -> Collections.singletonList(new PrivateFields())),
                 new ErrorVector("V14-private-fields-nested-map", () -> Collections.singletonMap("e", new PrivateFields())),
                 new ErrorVector("V14-private-fields-nested-field", () -> new ObjectField(new PrivateFields())),
@@ -261,7 +272,8 @@ public final class WireFormatErrorTest {
                 Stream.of("", "-", "+1", ".5", "NaN", "Infinity", "-Infinity", "01", "1.", "1.x", "1e", "1e+", "1e+x",
                         "1x", "1e3x")
                         .map(text -> new ErrorVector("number-text[" + text + "]",
-                                () -> new WireFormatTest.TextNumber(text))));
+                                () -> new WireFormatTest.TextNumber(text),
+                                "非 JSON 数字文本 " + text + " 不能编码为 JSON")));
     }
 
     private static Object circularArray() {
@@ -301,11 +313,11 @@ public final class WireFormatErrorTest {
         int nonceReads = counting.nonceReads();
         int sends = SENDS.get();
 
-        assertConfiguration(assertThrows(WopError.class,
+        assertConfiguration(vector, assertThrows(WopError.class,
                 () -> counting.client().buildRequest("POST", PATH, vector.body.get(), SecurityLevel.L0)));
-        assertConfiguration(assertThrows(WopError.class,
+        assertConfiguration(vector, assertThrows(WopError.class,
                 () -> counting.client().execute("POST", PATH, vector.body.get(), SecurityLevel.L0)));
-        assertConfiguration(assertThrows(WopError.class,
+        assertConfiguration(vector, assertThrows(WopError.class,
                 () -> spied.execute("POST", PATH, vector.body.get(), SecurityLevel.L0)));
 
         assertEquals(clockReads, counting.clockReads());
@@ -330,9 +342,12 @@ public final class WireFormatErrorTest {
         assertEquals(sends + 1, SENDS.get());
     }
 
-    private static void assertConfiguration(WopError error) {
+    private static void assertConfiguration(ErrorVector vector, WopError error) {
         assertEquals(WopError.Category.configuration, error.category());
         assertTrue(error.getMessage().startsWith("请求 body 编码失败: "), error.getMessage());
         assertNotNull(error.getCause());
+        if (vector.detail != null) {
+            assertTrue(error.getMessage().contains(vector.detail), error.getMessage());
+        }
     }
 }

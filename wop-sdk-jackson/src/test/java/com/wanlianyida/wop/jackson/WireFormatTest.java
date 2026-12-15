@@ -13,7 +13,6 @@ import com.fasterxml.jackson.databind.annotation.JsonSerialize;
 import com.fasterxml.jackson.databind.exc.InvalidDefinitionException;
 import com.fasterxml.jackson.databind.module.SimpleModule;
 import com.fasterxml.jackson.databind.ser.std.StdSerializer;
-import com.wanlianyida.wop.BodyEncoder;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -53,8 +52,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 public final class WireFormatTest {
-
-    private static final BodyEncoder ENCODER = new JacksonBodyEncoder();
 
     static final class Vector {
         final String id;
@@ -141,7 +138,8 @@ public final class WireFormatTest {
                 new Vector("number-text-1e30", new TextNumber("1e30"), "1e30"),
                 new Vector("number-text-min-double", new TextNumber("4.9E-324"), "4.9E-324"),
                 new Vector("number-text-1.10", new TextNumber("1.10"), "1.10"),
-                new Vector("number-text-0.0000001", new TextNumber("0.0000001"), "0.0000001"));
+                new Vector("number-text-0.0000001", new TextNumber("0.0000001"), "0.0000001"),
+                new Vector("number-text-9", new TextNumber("9"), "9"));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -591,6 +589,6 @@ public final class WireFormatTest {
     }
 
     private static String encode(Object body) throws Exception {
-        return new String(ENCODER.encode(body), StandardCharsets.UTF_8);
+        return new String(new JacksonBodyEncoder().encode(body), StandardCharsets.UTF_8);
     }
 }
