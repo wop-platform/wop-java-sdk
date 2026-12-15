@@ -1,6 +1,5 @@
 package com.wanlianyida.wop;
 
-import com.wanlianyida.wop.WopError;
 import com.wanlianyida.wop.config.HttpClientSettings;
 import com.wanlianyida.wop.config.WopRequestContext;
 import com.wanlianyida.wop.config.WopSdkConfig;
@@ -162,12 +161,35 @@ class FailoverTransportTest {
     }
 
     @Test
-    void requiresDelegateTransportCallSupport() {
-        Transport delegate = draft -> new TransportResponse(200, Collections.emptyMap(), new byte[0]);
+    void singleArgTransportDegradesToSingleDelivery() {
+        AtomicInteger calls = new AtomicInteger();
+        Transport delegate = draft -> {
+            calls.incrementAndGet();
+            return new TransportResponse(200, Collections.emptyMap(), new byte[0]);
+        };
         WopRequestContext ctx = context(Arrays.asList(
                 "https://a.example.com/gateway", "https://b.example.com/gateway"), 3);
-        WopError error = assertThrows(WopError.class,
+
+        TransportResponse resp = new FailoverTransport(delegate, ctx)
+                .send(draft(), ctx.toTransportCall());
+
+        assertEquals(200, resp.statusCode());
+        assertEquals(1, calls.get(), "单参 Transport 只应投递一次（§7.1 降级）");
+    }
+
+    @Test
+    void singleArgTransportFailureIsNotRetried() {
+        AtomicInteger calls = new AtomicInteger();
+        Transport delegate = draft -> {
+            calls.incrementAndGet();
+            throw new WopSdkException("boom", new ConnectException("refused"));
+        };
+        WopRequestContext ctx = context(Arrays.asList(
+                "https://a.example.com/gateway", "https://b.example.com/gateway"), 3);
+
+        WopSdkException error = assertThrows(WopSdkException.class,
                 () -> new FailoverTransport(delegate, ctx).send(draft(), ctx.toTransportCall()));
-        assertTrue(error.getMessage().contains("TransportCall"));
+
+        assertEquals("boom", error.getMessage(), "底层失败原样上抛，不包装成 K22 消息");
     }
 }
