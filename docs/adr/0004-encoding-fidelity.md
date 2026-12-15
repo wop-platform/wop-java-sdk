@@ -54,7 +54,8 @@ Jackson 自带序列化器的 `toString()`（按 JVM 默认时区），改按 +0
 时区取固定的 +08:00（`GMT+08:00`），不取 `Asia/Shanghai`：后者在 1986 至 1991 年有夏令时，
 `1988-06-15T09:00:00Z` 的墙钟是 18:00，不是契约的 17:00。`DateTimeFormatter` 固定 `Locale.ROOT`，
 线上字节不随 JVM 默认时区与地区变化。年份不在 1 至 9999 的值拒绝编码：`yyyy` 是 year-of-era，
-不设防时 `LocalDateTime.of(-1, 12, 15, 17, 0)` 输出 `0002-12-15 17:00:00`。
+不设防时 `LocalDateTime.of(-1, 12, 15, 17, 0)` 输出 `0002-12-15 17:00:00`。`java.sql.Date` 经 `date()`
+的同一判定：换算到 +08:00 后年份不在 1 至 9999 的值位置与键位置都拒绝。
 
 `java.time` 包中的其余类型（`LocalTime`、`Duration`、`Period`、`Year`、`ZoneId`、`ZoneOffset`、`Clock`、
 `DateTimeFormatter`、`ChronoUnit` 等，含子包与枚举）没有契约形态，值位置与键位置都拒绝编码。
@@ -63,7 +64,8 @@ Jackson 自带序列化器的 `toString()`（按 JVM 默认时区），改按 +0
 
 `String`、`Integer`、`BigDecimal` 与上述日期时间类型作键时，输出与值位置相同的文本。键路径与值路径共用
 同一套拒绝规则：`BeanSerializerModifier.modifyKeySerializer` 与 `modifySerializer` 对同一组类型返回拒绝序列化器。
-`Double` 与 `Float` 键按有限值校验，非有限值拒绝。
+`Double` 与 `Float` 键按有限值校验，非有限值拒绝。`Number` 子类（`DoubleAdder`、自定义 `Number` 等）作键时
+`toString()` 按 RFC 8259 数字文法校验，不是 JSON 数字就拒绝，有限值输出数字文本。
 
 ### 零属性类输出 `{}`，丢数据的类拒绝
 
@@ -103,8 +105,9 @@ mvn -B -ntp -pl wop-sdk-core,wop-sdk-jackson verify
 ```
 
 `WireFormatTest` 按跨语言向量 V1–V14 断言编码后的字节，期望值写死在用例里：V1–V7 日期时间（五个 java.time
-类型、`java.util.Date`、`Calendar`、`java.sql.Date`、`java.sql.Timestamp`），V8–V10 十进制，V11 整数，
-V13 二进制浮点往返读回相等。另断言：声明类型的字段、嵌套在 List / Map 内的值、Map 键与键位置的拒绝规则、
+类型、`java.util.Date`、`Calendar`、`java.sql.Date`、`java.sql.Timestamp`，含 `java.sql.Date` 年份 1 与 9999 边界
+的值位置、字段与键位置），V8–V10 十进制，V11 整数，V13 二进制浮点往返读回相等。另断言：声明类型的字段、
+嵌套在 List / Map 内的值、Map 键与键位置的拒绝规则、`Number` 子类作键的有限值输出（`DoubleAdder`、`AtomicInteger`、`BigDecimal`，含声明键类型 `Map<DoubleAdder, Integer>`、`Map<Number, Integer>`）、
 `Date` 家族与 java.time 类型忽略 `@JsonFormat`（含 `locale`、`pattern`、`timezone`、`shape=NUMBER` 与 `STRING`）、
 零属性类与匿名空类输出 `{}`、带 `@JsonAnyGetter` 的类正常输出、private 字段配 public getter 的 bean 正常输出、
 注入的 mapper 保持原行为（含关闭 `FAIL_ON_EMPTY_BEANS` 后零属性的类输出 `{}`）、并发编码输出一致、
@@ -115,26 +118,28 @@ JVM 默认时区与地区不影响结果、年份 -1 / 0 / 10000 拒绝、`BigDe
 ### 2. 构造期报错（`WireFormatErrorTest`）
 
 `WireFormatErrorTest` 把 V12（`NaN`、±Inf；double / float；Map 值、字段、根值、数组、`JsonNode`；
-`DoubleAdder`；自定义 `Number` 文本；`char[]` 数字文本；键 `Double` / `Float` 非有限值）与 V14（lambda、
+`DoubleAdder`；自定义 `Number` 文本；`char[]` 数字文本；键 `Double` / `Float` 非有限值）与 V14（`java.sql.Date`
+年份 0 / -1 / 10000 的值位置、嵌套字段与键位置；`Number` 子类作键的 `NaN` / `±Infinity` / 非法文本（`Map<Object, Object>`
+动态键、`Map<DoubleAdder, Integer>`、`Map<Number, Integer>`）；lambda、
 方法引用、动态代理、资源、`ObjectMapper::new`、循环引用与自引用数组 / List / Map、未注册的 java.time 类型
 值位置与键位置、`java.sql.Time`、全 private 字段的类、被 `@JsonIgnore` 或 `@JsonIgnoreProperties` 丢弃属性的类）
 逐条送进 `buildRequest` 与 `execute`，断言 `category == configuration`，并以计数时钟、计数 nonce 与计数
 Transport 证明未读取签名所需的时钟与 nonce、未发送请求。对照用例证明合法 body 会读取时钟与 nonce 并到达 Transport。
 
-`wop-sdk-core` 537 条用例、`wop-sdk-jackson` 164 条用例全过；两模块 JaCoCo 行与分支覆盖率均为 1.00。
+`wop-sdk-core` 537 条用例、`wop-sdk-jackson` 188 条用例全过；两模块 JaCoCo 行与分支覆盖率均为 1.00。
 同一条 `verify` 在 JDK 8、17、21 上各跑一遍，结果相同。
 
 ### 3. Jackson 版本矩阵
 
-对 `WireFormatTest`、`WireFormatErrorTest`、`JacksonBodyEncoderTest` 共 164 条用例，以
+对 `WireFormatTest`、`WireFormatErrorTest`、`JacksonBodyEncoderTest` 共 188 条用例，以
 `-Djackson.version=<版本>` 实跑：
 
 | 版本 | 结果 |
 |---|---|
-| 2.16.1、2.17.2、2.18.11、2.19.4、2.21.4、2.22.3 | 164/164 通过 |
-| 2.12.7、2.13.5、2.14.2、2.15.4 | 161/164：自引用数组、List、Map 抛 `StackOverflowError` |
-| 2.11.4 | 160/164：上述 3 条加 `injectedMapperIsUsed`（用例使用 2.12 才有的 `PropertyNamingStrategies`） |
-| 2.10.5、2.9.10.6 | 158/164：上述 3 条加 `number-char[]-NaN`（缺 `writeNumber(char[], int, int)`）、`charArrayNumberTextIsWritten`、`injectedMapperIsUsed` |
+| 2.16.1、2.17.2、2.18.11、2.19.4、2.21.4、2.22.3 | 188/188 通过 |
+| 2.12.7、2.13.5、2.14.2、2.15.4 | 185/188：自引用数组、List、Map 抛 `StackOverflowError` |
+| 2.11.4 | 184/188：上述 3 条加 `injectedMapperIsUsed`（用例使用 2.12 才有的 `PropertyNamingStrategies`） |
+| 2.10.5、2.9.10.6 | 182/188：上述 3 条加 `number-char[]-NaN`（缺 `writeNumber(char[], int, int)`）、`charArrayNumberTextIsWritten`、`injectedMapperIsUsed` |
 
 ### 4. 变异门禁
 

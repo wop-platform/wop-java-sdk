@@ -184,7 +184,7 @@ RequestDraft draft = client.buildRequest("POST", "/gateway/order/create", dto, S
 | 继承链上没有任何实例字段的类（零属性的类、`new Object()`、匿名空类、零分量的 record） | `{}` |
 | 有实例字段但没有任何可见属性的类（全是 private 且没有 getter，或属性全被 `@JsonIgnore` / `@JsonIgnoreProperties` 丢弃） | 编码失败 |
 
-- 上表的日期时间类型与 `BigDecimal` 作 Map 键时输出同一文本；键位置与值位置遵守同一套拒绝规则（非有限的 `Double` / `Float` 键、拒绝类型作键都编码失败）。
+- 上表的日期时间类型与 `BigDecimal` 作 Map 键时输出同一文本；键位置与值位置遵守同一套拒绝规则（非有限的 `Double` / `Float` 键、拒绝类型作键都编码失败）。`Number` 子类作键同样校验：`DoubleAdder`、自定义 `Number` 的 `toString()` 不是 JSON 数字（如 `NaN`）就编码失败，有限值照常输出数字文本。
 - 上表类型的输出不随 JVM 默认时区与地区变化。
 - `null`、空 Map、空集合保持原样（`null`、`{}`、`[]`）。
 - 上表的日期时间类型忽略 `@JsonFormat`；需要自定义格式时注入自己的 mapper。

@@ -143,7 +143,7 @@ platform contract (wop-specs appendix O6).
 | Classes with no instance fields in the whole inheritance chain (zero-property classes, `new Object()`, anonymous empty classes, zero-component records) | `{}` |
 | Classes with instance fields but no visible properties (all private with no getters, or every property dropped by `@JsonIgnore` / `@JsonIgnoreProperties`) | Encoding fails |
 
-- The date-time types and `BigDecimal` in the table above produce the same text when used as Map keys; the key path applies the same rejection rules as the value path (non-finite `Double` / `Float` keys and rejected types as keys fail to encode).
+- The date-time types and `BigDecimal` in the table above produce the same text when used as Map keys; the key path applies the same rejection rules as the value path (non-finite `Double` / `Float` keys and rejected types as keys fail to encode). `Number` subclasses used as keys are validated the same way: a `DoubleAdder` or custom `Number` whose `toString()` is not a JSON number (such as `NaN`) fails to encode; finite values output their numeric text.
 - The output of the types in the table does not depend on the JVM default time zone or locale.
 - `null`, empty Maps and empty collections stay as they are (`null`, `{}`, `[]`).
 - The date-time types above ignore `@JsonFormat`; inject your own mapper when you need another format.
