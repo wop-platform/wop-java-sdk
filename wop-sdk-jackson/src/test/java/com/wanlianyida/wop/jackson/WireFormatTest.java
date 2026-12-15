@@ -2,6 +2,7 @@ package com.wanlianyida.wop.jackson;
 
 import com.fasterxml.jackson.annotation.JsonAnyGetter;
 import com.fasterxml.jackson.annotation.JsonFormat;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.core.JsonGenerator;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -118,6 +119,7 @@ public final class WireFormatTest {
                 new Vector("V7", LocalDate.of(2026, 12, 15), "\"2026-12-15\""),
                 new Vector("V7-sql.Date-year-1", sqlDate(1, 1, 1), "\"0001-01-01\""),
                 new Vector("V7-sql.Date-year-9999", sqlDate(9999, 12, 31), "\"9999-12-31\""),
+                new Vector("V7-rollover-before", Instant.parse("9999-12-31T15:59:59Z"), "\"9999-12-31 23:59:59\""),
                 new Vector("year-1", LocalDateTime.of(1, 1, 1, 0, 0), "\"0001-01-01 00:00:00\""),
                 new Vector("year-9999", LocalDateTime.of(9999, 12, 31, 23, 59, 59), "\"9999-12-31 23:59:59\""),
                 new Vector("V8", new BigDecimal("1.10"), "1.10"),
@@ -201,6 +203,10 @@ public final class WireFormatTest {
         assertEquals("{\"nested\":{}}", encode(new NestedEmpty()));
         assertEquals("{\"a\":{},\"b\":{}}", encode(new TwoEmpty()));
         assertEquals("{\"k\":\"v\"}", encode(new AnyGetterOnly()));
+        assertEquals("{}", encode(new IgnoredMethod()));
+        assertEquals("{}", encode(new IgnoredGetter()));
+        assertEquals("{}", encode(new IgnoredByName()));
+        assertEquals("{}", encode(new EmptySub()));
     }
 
     @Test
@@ -219,6 +225,20 @@ public final class WireFormatTest {
 
         assertEquals("1" + zeros, encode(new BigDecimal("1E+9999")));
         assertEquals("0." + zeros.substring(1) + "1", encode(new BigDecimal("1E-9999")));
+    }
+
+    @Test
+    void bigDecimalKeyScaleLimitIsPinned() throws Exception {
+        String zeros = String.join("", Collections.nCopies(9999, "0"));
+        Map<Object, Integer> positive = new LinkedHashMap<>();
+        positive.put(new BigDecimal("1E+9999"), 1);
+        assertEquals("{\"1" + zeros + "\":1}", encode(positive));
+        Map<Object, Integer> negative = new LinkedHashMap<>();
+        negative.put(new BigDecimal("1E-9999"), 1);
+        assertEquals("{\"0." + zeros.substring(1) + "1\":1}", encode(negative));
+        Map<BigDecimal, Integer> declared = new LinkedHashMap<>();
+        declared.put(new BigDecimal("-0.00"), 1);
+        assertEquals("{\"0.00\":1}", encode(declared));
     }
 
     @Test
@@ -593,6 +613,30 @@ public final class WireFormatTest {
         body.put("calendar", calendar());
         body.put("annotated", annotated);
         return body;
+    }
+
+    static final class IgnoredMethod {
+        @JsonIgnore
+        public void close() {
+        }
+    }
+
+    static final class IgnoredGetter {
+        @JsonIgnore
+        public String getName() {
+            return "x";
+        }
+    }
+
+    @JsonIgnoreProperties({"legacy"})
+    static final class IgnoredByName {
+    }
+
+    @JsonIgnoreProperties({"legacy"})
+    static class EmptyBase {
+    }
+
+    static final class EmptySub extends EmptyBase {
     }
 
     static final class SqlDateField {

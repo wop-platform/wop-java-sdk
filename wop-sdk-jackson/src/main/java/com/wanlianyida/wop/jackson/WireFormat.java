@@ -1,7 +1,5 @@
 package com.wanlianyida.wop.jackson;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.core.JsonEncoding;
 import com.fasterxml.jackson.core.JsonFactory;
 import com.fasterxml.jackson.core.JsonGenerator;
@@ -22,7 +20,6 @@ import com.fasterxml.jackson.databind.ser.std.StdSerializer;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.lang.reflect.Field;
-import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.Proxy;
 import java.math.BigDecimal;
@@ -41,6 +38,7 @@ import java.util.function.Function;
 final class WireFormat {
 
     private static final ZoneOffset ZONE_ID = ZoneOffset.ofHours(8);
+    private static final int MAX_BIG_DECIMAL_SCALE = 9999;
     private static final String EMPTY_OBJECT_SERIALIZER =
             "com.fasterxml.jackson.databind.ser.std.ToEmptyObjectSerializer";
 
@@ -75,6 +73,18 @@ final class WireFormat {
         }
     };
 
+    private static final JsonSerializer<Object> BIGDECIMAL_KEY = new JsonSerializer<Object>() {
+        @Override
+        public void serialize(Object value, JsonGenerator generator, SerializerProvider provider) throws IOException {
+            BigDecimal decimal = (BigDecimal) value;
+            int scale = decimal.scale();
+            if (scale < -MAX_BIG_DECIMAL_SCALE || scale > MAX_BIG_DECIMAL_SCALE) {
+                throw new IllegalArgumentException("BigDecimal 的 scale " + scale + " 超出 -9999 至 9999 范围");
+            }
+            generator.writeFieldName(decimal.toPlainString());
+        }
+    };
+
     private WireFormat() {
     }
 
@@ -99,13 +109,13 @@ final class WireFormat {
         register(module, Calendar.class, t -> instant(t.getTimeInMillis()));
         module.addSerializer(java.sql.Time.class, UNENCODABLE);
         module.addKeySerializer(java.sql.Time.class, UNENCODABLE);
-        module.addKeySerializer(BigDecimal.class, new TextSerializer<>(BigDecimal.class, BigDecimal::toPlainString, true));
+        module.addKeySerializer(BigDecimal.class, BIGDECIMAL_KEY);
         module.setSerializerModifier(new BeanSerializerModifier() {
             @Override
             public BeanSerializerBuilder updateBuilder(SerializationConfig config, BeanDescription beanDesc,
                                                        BeanSerializerBuilder builder) {
                 Class<?> type = beanDesc.getBeanClass();
-                if (builder.hasProperties() || builder.getAnyGetter() != null || !dropsData(type)) {
+                if (builder.hasProperties() || builder.getAnyGetter() != null || !hasInstanceFields(type)) {
                     return builder;
                 }
                 return new BeanSerializerBuilder(beanDesc) {
@@ -129,7 +139,7 @@ final class WireFormat {
                 if (isRejected(type, serializer)) {
                     return UNENCODABLE;
                 }
-                if (serializer instanceof TextSerializer) {
+                if (serializer instanceof TextSerializer || serializer == BIGDECIMAL_KEY) {
                     return serializer;
                 }
                 if (type == Double.class || type == Float.class) {
@@ -144,6 +154,7 @@ final class WireFormat {
     private static boolean isRejected(Class<?> type, JsonSerializer<?> serializer) {
         return EMPTY_OBJECT_SERIALIZER.equals(serializer.getClass().getName())
                 || isUnencodable(type)
+                || isOptional(type)
                 || (isJavaTime(type) && !(serializer instanceof TextSerializer));
     }
 
@@ -155,17 +166,12 @@ final class WireFormat {
         return type.getName().startsWith("java.time.");
     }
 
-    private static boolean dropsData(Class<?> type) {
+    private static boolean isOptional(Class<?> type) {
+        return type.getName().startsWith("java.util.Optional");
+    }
+
+    private static boolean hasInstanceFields(Class<?> type) {
         for (Class<?> current = type; current != null; current = current.getSuperclass()) {
-            JsonIgnoreProperties ignored = current.getAnnotation(JsonIgnoreProperties.class);
-            if (ignored != null && ignored.value().length > 0) {
-                return true;
-            }
-            for (Method method : current.getDeclaredMethods()) {
-                if (method.isAnnotationPresent(JsonIgnore.class)) {
-                    return true;
-                }
-            }
             for (Field field : current.getDeclaredFields()) {
                 if (!Modifier.isStatic(field.getModifiers()) && !field.isSynthetic()) {
                     return true;

@@ -43,6 +43,10 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.OptionalDouble;
+import java.util.OptionalInt;
+import java.util.OptionalLong;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.DoubleAdder;
 import java.util.function.Supplier;
@@ -144,18 +148,22 @@ public final class WireFormatErrorTest {
         public String name = "x";
     }
 
-    static final class IgnoredGetter {
+    @JsonIgnoreProperties({"name"})
+    static final class IgnoredFieldByName {
+        public String name = "x";
+    }
+
+    static final class IgnoredGetterWithField {
+        private final int state = 1;
+
         @JsonIgnore
         public String getName() {
             return "x";
         }
     }
 
-    @JsonIgnoreProperties({"name"})
-    static final class IgnoredByName {
-        public String getName() {
-            return "x";
-        }
+    static final class TransientField {
+        private transient String name = "x";
     }
 
     static final class ErrorVector {
@@ -310,8 +318,44 @@ public final class WireFormatErrorTest {
                 new ErrorVector("V14-private-fields-nested-field", () -> new ObjectField(new PrivateFields())),
                 new ErrorVector("V14-ignored-property", IgnoredProperty::new),
                 new ErrorVector("V14-ignored-property-nested-map", () -> Collections.singletonMap("e", new IgnoredProperty())),
-                new ErrorVector("V14-ignored-getter", IgnoredGetter::new),
-                new ErrorVector("V14-ignored-by-name", IgnoredByName::new),
+                new ErrorVector("V14-ignored-field-by-name", IgnoredFieldByName::new,
+                        "类型 " + IgnoredFieldByName.class.getName() + " 不能编码为 JSON"),
+                new ErrorVector("V14-ignored-getter-with-field", IgnoredGetterWithField::new,
+                        "类型 " + IgnoredGetterWithField.class.getName() + " 不能编码为 JSON"),
+                new ErrorVector("V14-transient-field", TransientField::new,
+                        "类型 " + TransientField.class.getName() + " 不能编码为 JSON"),
+                new ErrorVector("V14-Optional-value", () -> Optional.of("k"),
+                        "类型 java.util.Optional 不能编码为 JSON"),
+                new ErrorVector("V14-key-runtime-type-Optional", () -> dynamicKey(Optional.of("k")),
+                        "类型 java.util.Optional 不能编码为 JSON"),
+                new ErrorVector("V14-key-runtime-type-Object-Optional", () -> objectKey(Optional.of("k")),
+                        "类型 java.util.Optional 不能编码为 JSON"),
+                new ErrorVector("V14-key-Optional-declared", () -> Collections.singletonMap(Optional.of("k"), 1),
+                        "类型 java.util.Optional 不能编码为 JSON"),
+                new ErrorVector("V14-key-Optional-empty", () -> dynamicKey(Optional.empty()),
+                        "类型 java.util.Optional 不能编码为 JSON"),
+                new ErrorVector("V14-key-runtime-type-OptionalInt", () -> dynamicKey(OptionalInt.of(1)),
+                        "类型 java.util.OptionalInt 不能编码为 JSON"),
+                new ErrorVector("V14-key-runtime-type-OptionalLong", () -> dynamicKey(OptionalLong.of(1L)),
+                        "类型 java.util.OptionalLong 不能编码为 JSON"),
+                new ErrorVector("V14-key-runtime-type-OptionalDouble", () -> dynamicKey(OptionalDouble.of(1.0)),
+                        "类型 java.util.OptionalDouble 不能编码为 JSON"),
+                new ErrorVector("V14-key-OptionalInt-declared", () -> Collections.singletonMap(OptionalInt.of(1), 1),
+                        "类型 java.util.OptionalInt 不能编码为 JSON"),
+                new ErrorVector("V14-key-bigdecimal-1E+10000",
+                        () -> Collections.singletonMap(new BigDecimal("1E+10000"), 1),
+                        "BigDecimal 的 scale -10000 超出 -9999 至 9999 范围"),
+                new ErrorVector("V14-key-bigdecimal-1E-10000",
+                        () -> Collections.singletonMap(new BigDecimal("1E-10000"), 1),
+                        "BigDecimal 的 scale 10000 超出 -9999 至 9999 范围"),
+                new ErrorVector("V14-key-runtime-type-bigdecimal-1E+10000",
+                        () -> dynamicKey(new BigDecimal("1E+10000")),
+                        "BigDecimal 的 scale -10000 超出 -9999 至 9999 范围"),
+                new ErrorVector("V14-key-runtime-type-bigdecimal-1E-10000",
+                        () -> dynamicKey(new BigDecimal("1E-10000")),
+                        "BigDecimal 的 scale 10000 超出 -9999 至 9999 范围"),
+                new ErrorVector("V14-Instant-rollover-year-10000", () -> Instant.parse("9999-12-31T16:00:00Z"),
+                        "年份 10000 超出 yyyy 范围"),
                 new ErrorVector("V14-ObjectMapper", ObjectMapper::new),
                 new ErrorVector("year--1-LocalDateTime", () -> LocalDateTime.of(-1, 12, 15, 17, 0)),
                 new ErrorVector("year--1-Instant", () -> Instant.parse("-0001-12-15T09:00:00Z")),
