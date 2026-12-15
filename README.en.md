@@ -131,27 +131,29 @@ RequestDraft draft = client.buildRequest("POST", "/gateway/order/create", dto, S
 ### Default Encoding Rules
 
 `new JacksonBodyEncoder()` uses the default mapper. The default mapper encodes the types in the table below per the
-platform contract (wop-specs appendix O6); every other type keeps Jackson's default behavior.
+platform contract (wop-specs appendix O6).
 
 | Type | Wire form |
 |---|---|
-| `BigDecimal` | JSON number with the original digits and no exponent: `1.10`, `0.0000001`; `1E+21` is written as `1000000000000000000000` |
+| `BigDecimal` | JSON number with the original digits and no exponent: `1.10`, `0.0000001`; `1E+21` is written as `1000000000000000000000`. Plain writing is bounded by Jackson `StreamWriteConstraints` default scale range (-9999 to 9999): `1E+9999` and `1E-9999` pass, `1E+10000` and `1E-10000` fail to encode |
 | `float` / `double` | Java's shortest round-trip form, unchanged, exponent allowed |
-| `LocalDateTime`, `LocalDate`, `Instant`, `OffsetDateTime`, `ZonedDateTime`, `java.util.Date` | `yyyy-MM-dd HH:mm:ss`; a non-zero sub-second appends `.SSS` with finer digits truncated; values with a zone are converted to the +08:00 wall clock; `LocalDate` is `yyyy-MM-dd` |
-| `NaN`, `+Infinity`, `-Infinity` | Encoding fails |
-| lambdas, method references, dynamic proxies, `AutoCloseable` types, circular references, other java.time types (`LocalTime`, `Duration`, ...) | Encoding fails |
-| Classes without serializable properties: zero-property classes, classes with only private fields and no getters | Encoding fails (Jackson `FAIL_ON_EMPTY_BEANS`) |
+| `LocalDateTime`, `LocalDate`, `Instant`, `OffsetDateTime`, `ZonedDateTime`, `java.util.Date`, `Calendar`, `java.sql.Timestamp`, `java.sql.Date` | `yyyy-MM-dd HH:mm:ss`; a non-zero sub-second appends `.SSS` with finer digits truncated; values with a zone are converted to the +08:00 wall clock; `LocalDate` and `java.sql.Date` are `yyyy-MM-dd` (the +08:00 calendar day); years outside 1 to 9999 fail to encode |
+| `NaN`, `+Infinity`, `-Infinity` (including `DoubleAdder` and custom `Number` text) | Encoding fails |
+| lambdas, method references, dynamic proxies, `AutoCloseable` types, circular references, types in the `java.time` package not listed above (`LocalTime`, `Duration`, `Period`, `ChronoUnit`, ..., subpackages included), `java.sql.Time` | Encoding fails |
+| Classes with no instance fields in the whole inheritance chain (zero-property classes, `new Object()`, anonymous empty classes, zero-component records) | `{}` |
+| Classes with instance fields but no visible properties (all private with no getters, or every property dropped by `@JsonIgnore` / `@JsonIgnoreProperties`) | Encoding fails |
 
-- The date-time types and `BigDecimal` in the table above produce the same text when used as Map keys.
+- The date-time types and `BigDecimal` in the table above produce the same text when used as Map keys; the key path applies the same rejection rules as the value path (non-finite `Double` / `Float` keys and rejected types as keys fail to encode).
 - The output of the types in the table does not depend on the JVM default time zone or locale.
 - `null`, empty Maps and empty collections stay as they are (`null`, `{}`, `[]`).
-- The java.time types above ignore `@JsonFormat`; `@JsonFormat` on `java.util.Date` (`pattern`, `timezone`, `shape`) keeps working.
+- The date-time types above ignore `@JsonFormat`; inject your own mapper when you need another format.
+- The content written by `@JsonRawValue` and custom serializers is the caller's responsibility; the default mapper does not validate it.
 
 ### Taking Over with a Custom Mapper
 
 Inject your own mapper when you need other serialization settings. The SDK never changes the injected mapper; it decides
-the wire bytes and which values fail to encode. To write a class without serializable properties as `{}`, inject a
-custom mapper with `FAIL_ON_EMPTY_BEANS` disabled.
+the wire bytes and which values fail to encode. For example, an injected `new ObjectMapper()` fails to encode
+zero-property classes as Jackson does by default; only a mapper with `FAIL_ON_EMPTY_BEANS` disabled writes `{}`.
 
 ```java
 ObjectMapper mapper = new ObjectMapper().registerModule(new JavaTimeModule());  // jackson-datatype-jsr310 is yours to provide
@@ -162,14 +164,17 @@ WopClient client = WopClient.builder()
         .build();
 ```
 
-Encoding failures (circular references, non-serializable types) throw `WopError`
+Encoding failures (circular references, non-serializable types, non-finite values, the rejected types above) throw `WopError`
 (`category=configuration`, cause chain preserved) before signing and before any network IO. An object
 body with no `BodyEncoder` on the classpath throws `WopError` naming the `wop-sdk-jackson` module;
 the SDK never falls back to `toString()`.
 
-`wop-sdk-jackson` is built and tested with Jackson 2.18.11; `jackson-databind` is yours to provide. The default
-encoding rules also pass every test on Jackson 2.16.1, 2.17.2, 2.19.4, 2.21.4 and 2.22.3. Below Jackson 2.16 a
-self-referencing array or Map throws `StackOverflowError`, not `WopError`.
+`wop-sdk-jackson` is built and tested with Jackson 2.18.11; `jackson-databind` is yours to provide (`provided`). The default
+encoding rules have three tiers by Jackson version:
+
+- **2.16 and above**: full contract (passes every test on 2.16.1, 2.17.2, 2.19.4, 2.21.4 and 2.22.3; self-referencing containers are rejected by Jackson's nesting depth constraint and throw `WopError`).
+- **2.12 to 2.15**: meets the contract except that self-referencing arrays / Lists / Maps throw `StackOverflowError` (not `WopError`).
+- **2.11 and below**: does not meet the contract; do not use the default encoder.
 
 ## Key Preparation (D12 distribution contract)
 

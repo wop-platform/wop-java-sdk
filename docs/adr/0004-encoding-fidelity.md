@@ -21,45 +21,78 @@
 `BigDecimal` 打开 `WRITE_BIGDECIMAL_AS_PLAIN`，输出原 digits 的 JSON number。Map 键没有生成器特性可用，
 `WireFormat` 注册键序列化器输出 `toPlainString()`。`float` / `double` 不设任何特性，保持 Java 的最短往返表示。
 
+`BigDecimal` 的平铺受 Jackson `StreamWriteConstraints` 默认 scale 范围（-9999 至 9999）限制：
+`1E+9999` 与 `1E-9999` 各输出约一万位数字；`1E+10000` 与 `1E-10000` 抛错，经 `WopClient` 包成配置类错误。
+Jackson 2.16.1 与 2.18.11 实测相同。
+
 ### NaN 与 Infinity 在生成器层拒绝
 
 不关闭 `QUOTE_NON_NUMERIC_NUMBERS`：关闭后 Jackson 在生成器里写出裸 `NaN` / `Infinity`（非法 JSON），不抛错。
-`WireFormat` 以 `JsonFactory` 子类给生成器包一层 `JsonGeneratorDelegate`，`writeNumber(double)` 与
-`writeNumber(float)` 遇到非有限值抛 `IllegalArgumentException`，Jackson 按引用链包成 `JsonMappingException`。
-生成器是全部写路径的汇合点：POJO、Map、根值与 `JsonNode` 里的非有限值在同一处被拒绝。
+`WireFormat` 以 `JsonFactory` 子类给生成器包一层 `JsonGeneratorDelegate`：
+`writeNumber(double)` 与 `writeNumber(float)` 遇到非有限值抛 `IllegalArgumentException`；
+`writeNumber(String)` 与 `writeNumber(char[], int, int)` 按 RFC 8259 数字文法校验文本，不是 JSON 数字就抛错。
+`Number` 的其他子类（`DoubleAdder`、自定义 `Number`）经 Jackson 的 `NumberSerializer` 落在文本入口。
+Jackson 按引用链把异常包成 `JsonMappingException`。生成器是全部写路径的汇合点：POJO、Map、根值与
+`JsonNode` 里的非有限值在同一处被拒绝。
 
-### 日期时间：java.time 文本序列化器与 java.util.Date 的 DateFormat
+`@JsonRawValue`、`writeRawValue` 与自定义序列化器直接写原始字节，属于调用方显式接管，不校验；
+注解与自定义序列化器输出的内容由调用方负责。
+
+### 日期时间：自写文本序列化器
 
 `LocalDateTime`、`LocalDate`、`Instant`、`OffsetDateTime`、`ZonedDateTime` 由模块内的文本序列化器输出：
-亚秒为 0 用 `yyyy-MM-dd HH:mm:ss`，否则 `yyyy-MM-dd HH:mm:ss.SSS`；`LocalDate` 用 `yyyy-MM-dd`。
-序列化器不实现 `createContextual`，这五个类型上的 `@JsonFormat` 不生效；需要自定义格式时注入自定义 mapper。
-其余 java.time 类型没有契约形态，保持 Jackson 原生的报错。
+亚秒为 0 用 `yyyy-MM-dd HH:mm:ss`，否则用 `yyyy-MM-dd HH:mm:ss.SSS`；`LocalDate` 用 `yyyy-MM-dd`。
+`java.util.Date`、`Calendar`、`java.sql.Timestamp` 经毫秒值输出同一形态；`java.sql.Date` 输出按 +08:00 的日历日，
+形态 `yyyy-MM-dd`；`java.sql.Time` 只有时间，与 `LocalTime` 同等拒绝。全部序列化器不实现 `createContextual`，
+这些类型上的 `@JsonFormat` 一律不生效；需要自定义格式时注入自定义 mapper。
 
-`java.util.Date` 不自写序列化器，走 Jackson 自带的 `DateTimeSerializer`：默认 mapper 关
-`WRITE_DATES_AS_TIMESTAMPS` 并设 `DateFormat`，`@JsonFormat` 的 `pattern`、`timezone`、`shape` 照常生效。
-`DateFormat` 取 `SimpleDateFormat` 子类，因为 Jackson 的 contextual 路径按 `SimpleDateFormat` 处理
-（克隆，或按 `toPattern()` 重建）。它只重写 `format`，用不可变的 `DateTimeFormatter` 产出文本，
-不触碰 `SimpleDateFormat` 的可变状态，因此线程安全。代价：`Date` 上只声明 `locale` 的 `@JsonFormat`
-按 `toPattern()` 重建，输出恒带 `.SSS`。
+`java.util.Date` 曾沿用 Jackson 自带的 `DateTimeSerializer` 加自定义 `DateFormat`。实测 `@JsonFormat(locale = "en_US")`
+让 Jackson 按 `toPattern()` 重建 `SimpleDateFormat`，新实例带回 JVM 默认时区：带注解的字段墙钟差 8 小时，
+零毫秒还多出 `.000`。自写序列化器后 `@JsonFormat` 在 `Date` 家族上一律不生效。`java.sql.Date` 也不再走
+Jackson 自带序列化器的 `toString()`（按 JVM 默认时区），改按 +08:00 的日历日。
 
 时区取固定的 +08:00（`GMT+08:00`），不取 `Asia/Shanghai`：后者在 1986 至 1991 年有夏令时，
 `1988-06-15T09:00:00Z` 的墙钟是 18:00，不是契约的 17:00。`DateTimeFormatter` 固定 `Locale.ROOT`，
-线上字节不随 JVM 默认时区与地区变化。
+线上字节不随 JVM 默认时区与地区变化。年份不在 1 至 9999 的值拒绝编码：`yyyy` 是 year-of-era，
+不设防时 `LocalDateTime.of(-1, 12, 15, 17, 0)` 输出 `0002-12-15 17:00:00`。
+
+`java.time` 包中的其余类型（`LocalTime`、`Duration`、`Period`、`Year`、`ZoneId`、`ZoneOffset`、`Clock`、
+`DateTimeFormatter`、`ChronoUnit` 等，含子包与枚举）没有契约形态，值位置与键位置都拒绝编码。
+
+### Map 键
+
+`String`、`Integer`、`BigDecimal` 与上述日期时间类型作键时，输出与值位置相同的文本。键路径与值路径共用
+同一套拒绝规则：`BeanSerializerModifier.modifyKeySerializer` 与 `modifySerializer` 对同一组类型返回拒绝序列化器。
+`Double` 与 `Float` 键按有限值校验，非有限值拒绝。
+
+### 零属性类输出 `{}`，丢数据的类拒绝
+
+关闭 `FAIL_ON_EMPTY_BEANS`。继承链上没有任何实例字段的类输出 `{}`：零属性的类、`new Object()`、匿名空类、
+零分量的 record。有实例字段但没有任何可见属性的类拒绝编码：全 private 且无 getter，属性全被 `@JsonIgnore`
+或 `@JsonIgnoreProperties` 丢弃；这类类会静默丢掉数据。判定在 `BeanSerializerModifier.updateBuilder`：
+`builder.hasProperties()` 与 `builder.getAnyGetter()` 皆为空时反射检查继承链上的实例字段。带 `@JsonAnyGetter`
+的类放行。Jackson 标记为不可序列化的自身类型（`ToEmptyObjectSerializer`）拒绝编码。`null`、空 Map、空数组保持原样。
 
 ### 闭包、动态代理与资源
 
 Jackson 2.18 把 lambda、方法引用与动态代理序列化成零属性的 bean（`{}`）或调用其 getter 得到的对象，不报错。
 `WireFormat` 以 `BeanSerializerModifier` 判断三类：合成类（lambda 与方法引用，`Class.isSynthetic` 在
-JDK 8、17、21、27 上均成立）、`Proxy.isProxyClass` 与 `AutoCloseable`，把它们的 bean 序列化器换成抛错的序列化器。
-普通 bean 保持 Jackson 原生的 `FAIL_ON_EMPTY_BEANS` 报错，与 rc.1 相同：零属性的类、只有 private 字段且没有
-getter 的类都抛 `InvalidDefinitionException`。需要输出 `{}` 的调用方注入关闭该特性的自定义 mapper。
-`null`、空 Map、空数组保持原样。
+JDK 8、17、21、27 上均成立）、`Proxy.isProxyClass` 与 `AutoCloseable`。它们的值位置与键位置序列化器都换成
+抛错的序列化器。
 
 **不做**：
 
 - 不引入 `jackson-datatype-jsr310`，`jackson-databind` 保持 `provided`。
 - 不解码响应：`verifyResponse` / `verifyCallback` 仍只接受原始字节与字符串。
 - 不改动注入的 `ObjectMapper`。
+
+### Jackson 版本
+
+| Jackson | 默认 mapper |
+|---|---|
+| 2.16 及以上 | 满足 O6 完整契约；自引用数组 / List / Map 由 Jackson 2.16 的嵌套深度约束拒绝，包成配置类错误 |
+| 2.12 至 2.15 | 除自引用数组 / List / Map 抛 `StackOverflowError`（不是 `WopError`）外满足契约 |
+| 2.11 及以下 | 不满足，不要用默认编码器：自引用容器抛 `StackOverflowError`；2.9 与 2.10 没有 `writeNumber(char[], int, int)`，`char[]` 路径抛 `AbstractMethodError` |
 
 ## 证据
 
@@ -70,34 +103,35 @@ mvn -B -ntp -pl wop-sdk-core,wop-sdk-jackson verify
 ```
 
 `WireFormatTest` 按跨语言向量 V1–V14 断言编码后的字节，期望值写死在用例里：V1–V7 日期时间（五个 java.time
-类型与 `java.util.Date`），V8–V10 十进制，V11 整数，V13 二进制浮点往返读回相等。另断言：声明类型的字段、
-嵌套在 List / Map 内的值、Map 键、`Date` 上的 `@JsonFormat`（`pattern`、`timezone`、`shape=NUMBER`、
-`shape=STRING`）、java.time 类型忽略 `@JsonFormat`、注入的 mapper 保持原行为（含关闭 `FAIL_ON_EMPTY_BEANS` 后
-零属性的类输出 `{}`）、private 字段配 public getter 的 bean 正常输出、并发编码输出一致、JVM 默认时区与地区不影响结果。
+类型、`java.util.Date`、`Calendar`、`java.sql.Date`、`java.sql.Timestamp`），V8–V10 十进制，V11 整数，
+V13 二进制浮点往返读回相等。另断言：声明类型的字段、嵌套在 List / Map 内的值、Map 键与键位置的拒绝规则、
+`Date` 家族与 java.time 类型忽略 `@JsonFormat`（含 `locale`、`pattern`、`timezone`、`shape=NUMBER` 与 `STRING`）、
+零属性类与匿名空类输出 `{}`、带 `@JsonAnyGetter` 的类正常输出、private 字段配 public getter 的 bean 正常输出、
+注入的 mapper 保持原行为（含关闭 `FAIL_ON_EMPTY_BEANS` 后零属性的类输出 `{}`）、并发编码输出一致、
+JVM 默认时区与地区不影响结果、年份 -1 / 0 / 10000 拒绝、`BigDecimal` 平铺上界 `1E+9999` 与 `1E-9999` 通过、
+纳秒 1 至 999999 截断为 `.000`、`+05:45` 偏移与夏令时切换日。
+零分量的 record 由 JDK 17 单独探针实测输出 `{}`：`maven.compiler.release=8` 无法在测试源码写 record。
 
 ### 2. 构造期报错（`WireFormatErrorTest`）
 
-`WireFormatErrorTest` 把 V12（`NaN`、±Inf；double / float；Map 值、字段、根值、数组、`JsonNode`）与 V14
-（lambda、方法引用、动态代理、资源、循环引用、`LocalTime`、`Duration`、零属性的类、只有 private 字段的类、`Object`）逐条送进 `buildRequest` 与 `execute`，
-断言 `category == configuration`，并以计数时钟、计数 nonce 与计数 Transport 证明未读取签名所需的时钟与
-nonce、未发送请求。对照用例证明合法 body 会读取时钟与 nonce 并到达 Transport。
+`WireFormatErrorTest` 把 V12（`NaN`、±Inf；double / float；Map 值、字段、根值、数组、`JsonNode`；
+`DoubleAdder`；自定义 `Number` 文本；`char[]` 数字文本；键 `Double` / `Float` 非有限值）与 V14（lambda、
+方法引用、动态代理、资源、`ObjectMapper::new`、循环引用与自引用数组 / List / Map、未注册的 java.time 类型
+值位置与键位置、`java.sql.Time`、全 private 字段的类、被 `@JsonIgnore` 或 `@JsonIgnoreProperties` 丢弃属性的类）
+逐条送进 `buildRequest` 与 `execute`，断言 `category == configuration`，并以计数时钟、计数 nonce 与计数
+Transport 证明未读取签名所需的时钟与 nonce、未发送请求。对照用例证明合法 body 会读取时钟与 nonce 并到达 Transport。
 
-`wop-sdk-core` 537 条用例、`wop-sdk-jackson` 67 条用例全过；两模块 JaCoCo 行与分支覆盖率均为 1.00。
+`wop-sdk-core` 537 条用例、`wop-sdk-jackson` 163 条用例全过；两模块 JaCoCo 行与分支覆盖率均为 1.00。
 同一条 `verify` 在 JDK 8、17、21 上各跑一遍，结果相同。
 
-### 3. Jackson 版本
+### 3. Jackson 版本矩阵
 
-```bash
-mvn -B -ntp -pl wop-sdk-core,wop-sdk-jackson test -Djacoco.skip=true -Djackson.version=<版本> \
-    -Dtest='WireFormatTest,WireFormatErrorTest,JacksonBodyEncoderTest' -Dsurefire.failIfNoSpecifiedTests=false
-```
+对 `WireFormatTest`、`WireFormatErrorTest`、`JacksonBodyEncoderTest` 共 163 条用例，以
+`-Djackson.version=<版本>` 实跑：
 
-本仓以 pom 声明的 2.18.11 构建与测试。同一组 67 条用例在其他版本上的结果：
-
-| Jackson | 结果 |
+| 版本 | 结果 |
 |---|---|
-| 2.16.1、2.17.2、2.19.4、2.21.4、2.22.3 | 67 条全过 |
-| 2.13.5、2.14.2、2.15.4 | 66 条通过；自引用数组抛 `StackOverflowError` |
-| 2.9.10.6、2.10.5、2.11.4 | `LocalTime` 与 `Duration` 被写成 bean；自引用数组抛 `StackOverflowError`；`JacksonBodyEncoderTest` 另因缺少 `PropertyNamingStrategies` 报错 |
-
-默认编码规则的下限因此是 Jackson 2.16。
+| 2.16.1、2.17.2、2.18.11、2.19.4、2.21.4、2.22.3 | 163/163 通过 |
+| 2.12.7、2.13.5、2.14.2、2.15.4 | 160/163：自引用数组、List、Map 抛 `StackOverflowError` |
+| 2.11.4 | 159/163：上述 3 条加 `injectedMapperIsUsed`（用例使用 2.12 才有的 `PropertyNamingStrategies`） |
+| 2.10.5、2.9.10.6 | 157/163：上述 3 条加 `number-char[]-NaN`（缺 `writeNumber(char[], int, int)`）、`charArrayNumberTextIsWritten`、`injectedMapperIsUsed` |

@@ -172,27 +172,29 @@ RequestDraft draft = client.buildRequest("POST", "/gateway/order/create", dto, S
 
 ### 默认编码规则
 
-`new JacksonBodyEncoder()` 使用默认 mapper。默认 mapper 按平台契约（wop-specs 附录 O6）编码下表各类型，
-其余类型与 Jackson 默认行为一致。
+`new JacksonBodyEncoder()` 使用默认 mapper。默认 mapper 按平台契约（wop-specs 附录 O6）编码下表各类型。
 
 | 类型 | 线上形态 |
 |---|---|
-| `BigDecimal` | 原 digits 的 JSON number，不带指数：`1.10`、`0.0000001`；`1E+21` 输出 `1000000000000000000000` |
+| `BigDecimal` | 原 digits 的 JSON number，不带指数：`1.10`、`0.0000001`；`1E+21` 输出 `1000000000000000000000`。平铺受 Jackson `StreamWriteConstraints` 默认 scale 范围（-9999 至 9999）限制：`1E+9999` 与 `1E-9999` 通过，`1E+10000` 与 `1E-10000` 编码失败 |
 | `float` / `double` | Java 最短往返表示，不改写，可以带指数 |
-| `LocalDateTime`、`LocalDate`、`Instant`、`OffsetDateTime`、`ZonedDateTime`、`java.util.Date` | `yyyy-MM-dd HH:mm:ss`；亚秒非零时追加 `.SSS`，更细部分截断；带时区的值换算到 +08:00 墙钟；`LocalDate` 为 `yyyy-MM-dd` |
-| `NaN`、`+Infinity`、`-Infinity` | 编码失败 |
-| lambda、方法引用、动态代理、`AutoCloseable` 类型、循环引用、其余 java.time 类型（`LocalTime`、`Duration` 等） | 编码失败 |
-| 没有可序列化属性的类：零属性的类，只有 private 字段且没有 getter 的类 | 编码失败（Jackson `FAIL_ON_EMPTY_BEANS`） |
+| `LocalDateTime`、`LocalDate`、`Instant`、`OffsetDateTime`、`ZonedDateTime`、`java.util.Date`、`Calendar`、`java.sql.Timestamp`、`java.sql.Date` | `yyyy-MM-dd HH:mm:ss`；亚秒非零时追加 `.SSS`，更细部分截断；带时区的值换算到 +08:00 墙钟；`LocalDate` 与 `java.sql.Date` 为 `yyyy-MM-dd`（按 +08:00 日历日）；年份不在 1 至 9999 编码失败 |
+| `NaN`、`+Infinity`、`-Infinity`（含 `DoubleAdder` 与自定义 `Number` 的文本） | 编码失败 |
+| lambda、方法引用、动态代理、`AutoCloseable` 类型、循环引用、`java.time` 包中上表以外的类型（`LocalTime`、`Duration`、`Period`、`ChronoUnit` 等，含子包）、`java.sql.Time` | 编码失败 |
+| 继承链上没有任何实例字段的类（零属性的类、`new Object()`、匿名空类、零分量的 record） | `{}` |
+| 有实例字段但没有任何可见属性的类（全是 private 且没有 getter，或属性全被 `@JsonIgnore` / `@JsonIgnoreProperties` 丢弃） | 编码失败 |
 
-- 上表的日期时间类型与 `BigDecimal` 作 Map 键时输出同一文本。
+- 上表的日期时间类型与 `BigDecimal` 作 Map 键时输出同一文本；键位置与值位置遵守同一套拒绝规则（非有限的 `Double` / `Float` 键、拒绝类型作键都编码失败）。
 - 上表类型的输出不随 JVM 默认时区与地区变化。
 - `null`、空 Map、空集合保持原样（`null`、`{}`、`[]`）。
-- 上表的 java.time 类型忽略 `@JsonFormat`；`java.util.Date` 上的 `@JsonFormat`（`pattern`、`timezone`、`shape`）照常生效。
+- 上表的日期时间类型忽略 `@JsonFormat`；需要自定义格式时注入自己的 mapper。
+- `@JsonRawValue` 与自定义序列化器输出的内容由调用方负责，默认 mapper 不校验。
 
 ### 自定义 mapper 接管
 
 需要其他序列化配置时注入自己的 mapper。SDK 不改动注入的 mapper；线上字节与哪些值编码失败由该 mapper 决定。
-要把没有可序列化属性的类输出成 `{}`，注入关闭 `FAIL_ON_EMPTY_BEANS` 的自定义 mapper。
+例如注入 `new ObjectMapper()` 时，零属性的类按 Jackson 默认行为编码失败；注入关闭 `FAIL_ON_EMPTY_BEANS`
+的 mapper 才输出 `{}`。
 
 ```java
 ObjectMapper mapper = new ObjectMapper().registerModule(new JavaTimeModule());  // jackson-datatype-jsr310 由商户自带
@@ -203,13 +205,15 @@ WopClient client = WopClient.builder()
         .build();
 ```
 
-编码失败（循环引用、不可序列化类型）在签名与任何网络 IO 之前抛 `WopError`（`category=configuration`，保留原因链）；
-classpath 无 `BodyEncoder` 且 body 为对象时同样抛 `WopError` 并指明需引入 `wop-sdk-jackson`，
-绝不回退 `toString()`。
+编码失败（循环引用、不可序列化类型、非有限值、上表拒绝类型）在签名与任何网络 IO 之前抛 `WopError`
+（`category=configuration`，保留原因链）；classpath 无 `BodyEncoder` 且 body 为对象时同样抛 `WopError`
+并指明需引入 `wop-sdk-jackson`，绝不回退 `toString()`。
 
-`wop-sdk-jackson` 以 Jackson 2.18.11 构建与测试，`jackson-databind` 由商户自带。默认编码规则另在 Jackson
-2.16.1、2.17.2、2.19.4、2.21.4、2.22.3 上通过全部用例。Jackson 低于 2.16 时，自引用的数组与 Map 抛
-`StackOverflowError`，不是 `WopError`。
+`wop-sdk-jackson` 以 Jackson 2.18.11 构建与测试，`jackson-databind` 由商户自带（`provided`）。默认编码规则按 Jackson 版本分三档：
+
+- **2.16 及以上**：满足完整契约（2.16.1、2.17.2、2.19.4、2.21.4、2.22.3 全部通过；自引用容器由 Jackson 的嵌套深度约束拒绝，抛 `WopError`）。
+- **2.12 至 2.15**：除自引用数组 / List / Map 抛 `StackOverflowError`（不是 `WopError`）外满足契约。
+- **2.11 及以下**：不满足，不要使用默认编码器。
 
 ## 密钥准备（D12 分发契约）
 
