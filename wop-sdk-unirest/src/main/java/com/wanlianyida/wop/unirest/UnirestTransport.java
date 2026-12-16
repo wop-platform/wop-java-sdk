@@ -266,21 +266,22 @@ public final class UnirestTransport implements Transport {
     /**
      * 按异常链判定传输阶段（§7.3/K4）：连接被拒/DNS 失败/连接超时 → CONNECT，其余 → SENT。
      * <p>
-     * Unirest 的 {@code java.net.http} 后端把连接阶段失败包成 {@link java.net.ConnectException}
-     * 或 {@link java.net.http.HttpTimeoutException}（cause 链含 ConnectException）；读阶段失败
-     * 则是其他异常，不能重试。
+     * {@code java.net.http} 后端：连接超时抛 {@link java.net.http.HttpConnectTimeoutException}
+     * （{@link java.net.http.HttpTimeoutException} 子类）；读/请求超时为普通
+     * {@link java.net.http.HttpTimeoutException}，一律不重试。
      */
     private static WopSdkException.Phase phaseOf(UnirestException e) {
         return phaseOfCause(e);
     }
 
-    /** cause 链上出现连接阶段异常即 CONNECT（DNS 不可解析、连接拒绝、路由不可达）。 */
+    /** cause 链上出现连接阶段异常（含 JDK 连接超时）即 CONNECT；普通超时不在此列。 */
     static WopSdkException.Phase phaseOfCause(Throwable e) {
         Throwable cause = e;
         while (cause != null) {
             if (cause instanceof java.net.ConnectException
                     || cause instanceof java.net.UnknownHostException
-                    || cause instanceof java.net.NoRouteToHostException) {
+                    || cause instanceof java.net.NoRouteToHostException
+                    || cause instanceof java.net.http.HttpConnectTimeoutException) {
                 return WopSdkException.Phase.CONNECT;
             }
             cause = cause.getCause();

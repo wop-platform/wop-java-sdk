@@ -308,6 +308,24 @@ class UnirestTransportTest {
         assertEquals(com.wanlianyida.wop.WopSdkException.Phase.SENT,
                 UnirestTransport.phaseOfCause(new java.net.SocketTimeoutException("read timed out")));
     }
+    @Test
+    void phaseOfCauseMarksJdkConnectTimeoutAsConnect() {
+        // java.net.http 后端连接超时抛 HttpConnectTimeoutException（HttpTimeoutException 子类）
+        assertEquals(com.wanlianyida.wop.WopSdkException.Phase.CONNECT,
+                UnirestTransport.phaseOfCause(
+                        new java.net.http.HttpConnectTimeoutException("connect timed out")));
+        assertEquals(com.wanlianyida.wop.WopSdkException.Phase.CONNECT,
+                UnirestTransport.phaseOfCause(
+                        new RuntimeException(
+                                new java.net.http.HttpConnectTimeoutException("connect timed out"))));
+    }
+    @Test
+    void phaseOfCausePlainHttpTimeoutStaysSent() {
+        // 普通超时（读/请求阶段）非连接阶段，不重试
+        assertEquals(com.wanlianyida.wop.WopSdkException.Phase.SENT,
+                UnirestTransport.phaseOfCause(
+                        new java.net.http.HttpTimeoutException("request timed out")));
+    }
 
     @Test
     void supportsTransportCallAdvertised() {

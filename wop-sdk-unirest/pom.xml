@@ -12,6 +12,10 @@
 
   <artifactId>wop-sdk-unirest</artifactId>
   <name>WOP Java SDK :: Unirest Transport</name>
+  <properties>
+    <!-- java.net.http.HttpConnectTimeoutException 为 JDK 11 API，连接超时打标（§7.3/K4）必需；本模块运行时即 Java 11+（附录 A.2） -->
+    <maven.compiler.release>11</maven.compiler.release>
+  </properties>
   <description>Unirest 4.x（kong.unirest.core）Transport 适配器（unirest 依赖 scope=provided，由商户自带）</description>
 
   <dependencies>

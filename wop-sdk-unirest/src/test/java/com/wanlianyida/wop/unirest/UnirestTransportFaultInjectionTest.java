@@ -13,6 +13,7 @@ import kong.unirest.core.HttpResponseSummary;
 import kong.unirest.core.RawResponse;
 import kong.unirest.core.SseHandler;
 import kong.unirest.core.SseRequest;
+import kong.unirest.core.UnirestException;
 import kong.unirest.core.UnirestInstance;
 import kong.unirest.core.WebSocketRequest;
 import kong.unirest.core.WebSocketResponse;
@@ -70,6 +71,22 @@ class UnirestTransportFaultInjectionTest {
         WopSdkException ex = assertThrows(WopSdkException.class, () -> transport.send(
                 new RequestDraft("POST", "/p", headers(), new byte[]{1})));
         assertTrue(ex.getMessage().contains("Unirest"));
+    }
+    @Test
+    void jdkConnectTimeoutFailureMarkedConnectPhase() {
+        UnirestTransport transport = injectedTransport(
+                new java.net.http.HttpConnectTimeoutException("connect timed out"));
+        WopSdkException ex = assertThrows(WopSdkException.class, () -> transport.send(
+                new RequestDraft("POST", "/p", headers(), new byte[]{1})));
+        assertEquals(WopSdkException.Phase.CONNECT, ex.phase());
+    }
+    @Test
+    void plainHttpTimeoutFailureStaysSentPhase() {
+        UnirestTransport transport = injectedTransport(
+                new java.net.http.HttpTimeoutException("request timed out"));
+        WopSdkException ex = assertThrows(WopSdkException.class, () -> transport.send(
+                new RequestDraft("POST", "/p", headers(), new byte[]{1})));
+        assertEquals(WopSdkException.Phase.SENT, ex.phase());
     }
 
     @Test
@@ -495,6 +512,31 @@ class UnirestTransportFaultInjectionTest {
                 new UnirestInstance(new Config().httpClient(fakeClient)));
     }
 
+    /** 以抛出指定异常的伪 Client 构造 Transport（无网络，连接/读超时分类全确定性）。 */
+    private static UnirestTransport injectedTransport(Throwable failure) {
+        Client fakeClient = (Client) java.lang.reflect.Proxy.newProxyInstance(
+                Client.class.getClassLoader(), new Class<?>[]{Client.class},
+                (proxy, method, args) -> {
+                    if ("hashCode".equals(method.getName())) {
+                        return System.identityHashCode(proxy);
+                    }
+                    if ("equals".equals(method.getName())) {
+                        return proxy == args[0];
+                    }
+                    if ("toString".equals(method.getName())) {
+                        return "fakeClient";
+                    }
+                    if ("getClient".equals(method.getName())) {
+                        return null;
+                    }
+                    if ("request".equals(method.getName()) && method.getParameterCount() == 3) {
+                        throw new UnirestException(failure);
+                    }
+                    throw new UnsupportedOperationException(method.getName());
+                });
+        return new UnirestTransport("http://127.0.0.1:1/",
+                new UnirestInstance(new Config().httpClient(fakeClient)));
+    }
     private static UnirestTransport injectedTransport(InputStream body) {
         return injectedTransport(rawResponseWithBody(body));
     }
