@@ -8,7 +8,7 @@ import java.net.UnknownHostException;
 import java.util.List;
 
 /**
- * Failover 包装传输（§7.3 P2）：主网关固定优先 + 备用有序切换；仅连接阶段失败可重试（K4）。
+ * Failover 包装传输（§7.3）：主网关固定优先 + 备用有序切换；仅连接阶段失败可重试（K4）。
  */
 public final class FailoverTransport implements Transport {
 
@@ -29,6 +29,14 @@ public final class FailoverTransport implements Transport {
 
     @Override
     public TransportResponse send(RequestDraft draft, TransportCall call) {
+        // §7.1：单参 Transport 只打构造期 baseUrl，不迭代候选、不报错
+        if (!delegate.supportsTransportCall()) {
+            return delegate.send(draft);
+        }
+        // 未配备用网关：本笔不发生 Failover，底层异常原样上抛（不产出 K22 消息）
+        if (candidates.size() <= 1) {
+            return delegate.send(draft, mergeCall(call, candidates.get(0)));
+        }
         int maxAttempts = 1 + Math.min(maxRetryCount, Math.max(0, candidates.size() - 1));
         WopSdkException last = null;
         WopSdkException.Phase phase = WopSdkException.Phase.UNKNOWN;
@@ -38,7 +46,7 @@ public final class FailoverTransport implements Transport {
             TransportCall attemptCall = mergeCall(call, root);
             attempted++;
             try {
-                return sendWithDelegate(draft, attemptCall);
+                return delegate.send(draft, attemptCall);
             } catch (WopSdkException e) {
                 if (!isPreSendRetryable(e)) {
                     throw e;
@@ -48,15 +56,6 @@ public final class FailoverTransport implements Transport {
             }
         }
         throw wrapExhausted(last, phase, attempted);
-    }
-
-    private TransportResponse sendWithDelegate(RequestDraft draft, TransportCall attemptCall) {
-        if (!delegate.supportsTransportCall()) {
-            throw WopError.configuration(
-                    "底层 Transport 未实现 send(RequestDraft, TransportCall)，"
-                            + "无法应用 Failover 或请求级网关/超时覆盖");
-        }
-        return delegate.send(draft, attemptCall);
     }
 
     private static TransportCall mergeCall(TransportCall call, String serverRoot) {

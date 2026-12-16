@@ -242,13 +242,17 @@ class UnirestTransportTest {
     // send(draft, TransportCall) 覆盖路径（§7.1）：K9 connect 覆盖拒绝 / read 级 requestTimeout / null call
 
     @Test
-    void perCallConnectTimeoutOverrideRejected() throws IOException {
+    void perCallConnectTimeoutIgnoredNotRejected() throws IOException {
+        // K9：connectTimeout 为实例级，请求级覆盖静默忽略。Failover 每轮都会下发该值，
+        // 若在此抛错会让所有请求在到达网关前失败。
+        enqueue(200, "ok");
         server.start();
         UnirestTransport transport = new UnirestTransport();
-        WopSdkException ex = assertThrows(WopSdkException.class, () -> transport.send(
+        TransportResponse resp = transport.send(
                 new RequestDraft("POST", "/p", headers(), new byte[]{1}),
-                TransportCall.of(server.url("/").toString(), 1500, TransportCall.USE_DEFAULT)));
-        assertTrue(ex.getMessage().contains("不支持请求级 connectTimeout"), ex.getMessage());
+                TransportCall.of(server.url("/").toString(), 1500, TransportCall.USE_DEFAULT));
+        assertEquals(200, resp.statusCode());
+        assertEquals("ok", new String(resp.body(), java.nio.charset.StandardCharsets.UTF_8));
     }
 
     @Test
@@ -272,6 +276,55 @@ class UnirestTransportTest {
         assertEquals("/gateway/x", server.takeRequest().getPath());
         assertEquals("/gw", server.takeRequest().getPath());
         assertEquals("/gw", server.takeRequest().getPath());
+    }
+
+    @Test
+    void doesNotFollowRedirects() throws Exception {
+        // §7.4.1：Unirest 默认 followRedirects=true，跟随会改写已签名语义
+        server.enqueue(new MockResponse().setResponseCode(302).setHeader("Location", "/elsewhere"));
+        enqueue(200, "should-not-be-reached");
+        server.start();
+
+        UnirestTransport transport = new UnirestTransport(server.url("/").toString());
+        assertEquals(302, transport.send(
+                new RequestDraft("POST", "/gateway/x", headers(), new byte[]{1})).statusCode());
+        assertEquals("/gateway/x", server.takeRequest().getPath());
+        assertEquals(1, server.getRequestCount(), "不得跟随重定向发起第二次请求");
+    }
+
+    @Test
+    void phaseOfCauseClassifiesConnectStageFailures() {
+        assertEquals(com.wanlianyida.wop.WopSdkException.Phase.CONNECT,
+                UnirestTransport.phaseOfCause(new java.net.ConnectException("refused")));
+        assertEquals(com.wanlianyida.wop.WopSdkException.Phase.CONNECT,
+                UnirestTransport.phaseOfCause(new java.net.UnknownHostException("no-such-host")));
+        assertEquals(com.wanlianyida.wop.WopSdkException.Phase.CONNECT,
+                UnirestTransport.phaseOfCause(new java.net.NoRouteToHostException("unreachable")));
+        // 包装在外层异常里也要识别
+        assertEquals(com.wanlianyida.wop.WopSdkException.Phase.CONNECT,
+                UnirestTransport.phaseOfCause(
+                        new RuntimeException(new java.net.ConnectException("refused"))));
+        // 无连接阶段异常的链（读阶段失败）→ SENT，不重试
+        assertEquals(com.wanlianyida.wop.WopSdkException.Phase.SENT,
+                UnirestTransport.phaseOfCause(new java.net.SocketTimeoutException("read timed out")));
+    }
+    @Test
+    void phaseOfCauseMarksJdkConnectTimeoutAsConnect() {
+        // java.net.http 后端连接超时抛 HttpConnectTimeoutException（HttpTimeoutException 子类）
+        assertEquals(com.wanlianyida.wop.WopSdkException.Phase.CONNECT,
+                UnirestTransport.phaseOfCause(
+                        new java.net.http.HttpConnectTimeoutException("connect timed out")));
+        assertEquals(com.wanlianyida.wop.WopSdkException.Phase.CONNECT,
+                UnirestTransport.phaseOfCause(
+                        new RuntimeException(
+                                new java.net.http.HttpConnectTimeoutException("connect timed out"))));
+    }
+    @Test
+    void phaseOfCausePlainHttpTimeoutStaysSent() {
+        // 普通超时（读/请求阶段）非连接阶段，不重试
+        assertEquals(com.wanlianyida.wop.WopSdkException.Phase.SENT,
+                UnirestTransport.phaseOfCause(
+                        new java.net.http.HttpTimeoutException("request timed out")));
     }
 
     @Test

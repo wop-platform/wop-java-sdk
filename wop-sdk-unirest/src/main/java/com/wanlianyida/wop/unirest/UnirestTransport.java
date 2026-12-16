@@ -36,6 +36,9 @@ import java.util.concurrent.atomic.AtomicReference;
  */
 public final class UnirestTransport implements Transport {
 
+    private static final java.util.logging.Logger LOG =
+            java.util.logging.Logger.getLogger(UnirestTransport.class.getName());
+
     /** 响应体读取上限（10MB 线上体上限 + 信封膨胀余量，防失控读，D5 精神）。 */
     public static final int MAX_RESPONSE_BYTES = 11 << 20;
 
@@ -49,7 +52,10 @@ public final class UnirestTransport implements Transport {
     }
 
     public UnirestTransport(String baseUrl) {
-        this(baseUrl, new UnirestInstance(new Config().connectTimeout(10_000)
+        this(baseUrl, new UnirestInstance(new Config()
+                // §7.4.1：Unirest 默认 followRedirects=true，跟随会改写已签名语义
+                .followRedirects(false)
+                .connectTimeout(10_000)
                 // 停发 Accept-Encoding:gzip 协商——JavaResponse.getContent() 对 gzip 响应透明解压，
                 // 解压后长度≠声明 Content-Length（压缩大小），截断校验会误杀所有 gzip 响应
                 .requestCompression(false)));
@@ -72,9 +78,11 @@ public final class UnirestTransport implements Transport {
 
     @Override
     public TransportResponse send(RequestDraft draft, TransportCall call) {
+        // K9：connectTimeout 属实例级，请求级覆盖在此静默忽略。不能抛错——Failover
+        // 每轮都经 TransportCall 下发该值，抛错会让所有请求在到达网关前失败。
         if (call != null && call.connectTimeoutMillis() > 0) {
-            throw new WopSdkException(
-                    "Unirest 适配器不支持请求级 connectTimeout 覆盖（K9：connectTimeout 为实例级）");
+            LOG.log(java.util.logging.Level.FINE,
+                    "Unirest connectTimeout 为实例级，忽略请求级覆盖 " + call.connectTimeoutMillis() + "ms");
         }
         HttpRequestWithBody request = unirest.request(draft.method(), resolve(draft, call));
         if (call != null && call.readTimeoutMillis() > 0) {
@@ -124,7 +132,7 @@ public final class UnirestTransport implements Transport {
                 readBodyLimited(raw, buffer, overflow, readError);
             });
         } catch (UnirestException e) {
-            throw new WopSdkException("Unirest 传输失败: " + e.getMessage(), e);
+            throw new WopSdkException("Unirest 传输失败: " + e.getMessage(), e, phaseOf(e));
         }
         String earlyRejection = headerError.get();
         if (earlyRejection != null) {
@@ -253,5 +261,31 @@ public final class UnirestTransport implements Transport {
             return null;
         }
         return baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
+    }
+
+    /**
+     * 按异常链判定传输阶段（§7.3/K4）：连接被拒/DNS 失败/连接超时 → CONNECT，其余 → SENT。
+     * <p>
+     * {@code java.net.http} 后端：连接超时抛 {@link java.net.http.HttpConnectTimeoutException}
+     * （{@link java.net.http.HttpTimeoutException} 子类）；读/请求超时为普通
+     * {@link java.net.http.HttpTimeoutException}，一律不重试。
+     */
+    private static WopSdkException.Phase phaseOf(UnirestException e) {
+        return phaseOfCause(e);
+    }
+
+    /** cause 链上出现连接阶段异常（含 JDK 连接超时）即 CONNECT；普通超时不在此列。 */
+    static WopSdkException.Phase phaseOfCause(Throwable e) {
+        Throwable cause = e;
+        while (cause != null) {
+            if (cause instanceof java.net.ConnectException
+                    || cause instanceof java.net.UnknownHostException
+                    || cause instanceof java.net.NoRouteToHostException
+                    || cause instanceof java.net.http.HttpConnectTimeoutException) {
+                return WopSdkException.Phase.CONNECT;
+            }
+            cause = cause.getCause();
+        }
+        return WopSdkException.Phase.SENT;
     }
 }
