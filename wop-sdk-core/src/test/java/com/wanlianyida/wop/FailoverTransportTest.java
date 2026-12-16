@@ -219,5 +219,6 @@ class FailoverTransportTest {
                 () -> new FailoverTransport(delegate, ctx).send(draft(), ctx.toTransportCall()));
 
         assertEquals("boom", error.getMessage(), "底层失败原样上抛，不包装成 K22 消息");
+        assertEquals(1, calls.get(), "降级后不得重试（否则同一请求会重复投递）");
     }
 }

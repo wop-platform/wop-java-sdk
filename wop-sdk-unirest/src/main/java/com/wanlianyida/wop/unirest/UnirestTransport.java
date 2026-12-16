@@ -36,6 +36,9 @@ import java.util.concurrent.atomic.AtomicReference;
  */
 public final class UnirestTransport implements Transport {
 
+    private static final java.util.logging.Logger LOG =
+            java.util.logging.Logger.getLogger(UnirestTransport.class.getName());
+
     /** 响应体读取上限（10MB 线上体上限 + 信封膨胀余量，防失控读，D5 精神）。 */
     public static final int MAX_RESPONSE_BYTES = 11 << 20;
 
@@ -72,9 +75,11 @@ public final class UnirestTransport implements Transport {
 
     @Override
     public TransportResponse send(RequestDraft draft, TransportCall call) {
+        // K9：connectTimeout 属实例级，请求级覆盖在此静默忽略。不能抛错——Failover
+        // 每轮都经 TransportCall 下发该值，抛错会让所有请求在到达网关前失败。
         if (call != null && call.connectTimeoutMillis() > 0) {
-            throw new WopSdkException(
-                    "Unirest 适配器不支持请求级 connectTimeout 覆盖（K9：connectTimeout 为实例级）");
+            LOG.log(java.util.logging.Level.FINE,
+                    "Unirest connectTimeout 为实例级，忽略请求级覆盖 " + call.connectTimeoutMillis() + "ms");
         }
         HttpRequestWithBody request = unirest.request(draft.method(), resolve(draft, call));
         if (call != null && call.readTimeoutMillis() > 0) {
@@ -124,7 +129,7 @@ public final class UnirestTransport implements Transport {
                 readBodyLimited(raw, buffer, overflow, readError);
             });
         } catch (UnirestException e) {
-            throw new WopSdkException("Unirest 传输失败: " + e.getMessage(), e);
+            throw new WopSdkException("Unirest 传输失败: " + e.getMessage(), e, phaseOf(e));
         }
         String earlyRejection = headerError.get();
         if (earlyRejection != null) {
@@ -253,5 +258,25 @@ public final class UnirestTransport implements Transport {
             return null;
         }
         return baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
+    }
+
+    /**
+     * 按异常链判定传输阶段（§7.3/K4）：连接被拒/DNS 失败/连接超时 → CONNECT，其余 → SENT。
+     * <p>
+     * Unirest 的 {@code java.net.http} 后端把连接阶段失败包成 {@link java.net.ConnectException}
+     * 或 {@link java.net.http.HttpTimeoutException}（cause 链含 ConnectException）；读阶段失败
+     * 则是其他异常，不能重试。
+     */
+    private static WopSdkException.Phase phaseOf(UnirestException e) {
+        Throwable cause = e;
+        while (cause != null) {
+            if (cause instanceof java.net.ConnectException
+                    || cause instanceof java.net.UnknownHostException
+                    || cause instanceof java.net.NoRouteToHostException) {
+                return WopSdkException.Phase.CONNECT;
+            }
+            cause = cause.getCause();
+        }
+        return WopSdkException.Phase.SENT;
     }
 }

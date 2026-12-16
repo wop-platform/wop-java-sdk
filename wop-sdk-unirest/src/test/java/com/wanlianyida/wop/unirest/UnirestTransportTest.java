@@ -242,13 +242,17 @@ class UnirestTransportTest {
     // send(draft, TransportCall) 覆盖路径（§7.1）：K9 connect 覆盖拒绝 / read 级 requestTimeout / null call
 
     @Test
-    void perCallConnectTimeoutOverrideRejected() throws IOException {
+    void perCallConnectTimeoutIgnoredNotRejected() throws IOException {
+        // K9：connectTimeout 为实例级，请求级覆盖静默忽略。Failover 每轮都会下发该值，
+        // 若在此抛错会让所有请求在到达网关前失败。
+        enqueue(200, "ok");
         server.start();
         UnirestTransport transport = new UnirestTransport();
-        WopSdkException ex = assertThrows(WopSdkException.class, () -> transport.send(
+        TransportResponse resp = transport.send(
                 new RequestDraft("POST", "/p", headers(), new byte[]{1}),
-                TransportCall.of(server.url("/").toString(), 1500, TransportCall.USE_DEFAULT)));
-        assertTrue(ex.getMessage().contains("不支持请求级 connectTimeout"), ex.getMessage());
+                TransportCall.of(server.url("/").toString(), 1500, TransportCall.USE_DEFAULT));
+        assertEquals(200, resp.statusCode());
+        assertEquals("ok", new String(resp.body(), java.nio.charset.StandardCharsets.UTF_8));
     }
 
     @Test
