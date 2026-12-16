@@ -126,7 +126,7 @@
 "wop-sdk-jdkhttp/src/main/java/com/wanlianyida/wop/jdkhttp/JdkHttpTransportFactory.java": 6,
 "wop-sdk-jdkhttp/src/test/java/com/wanlianyida/wop/jdkhttp/JdkHttpTransportFactoryTest.java": 5,
 "wop-sdk-jdkhttp/src/test/java/com/wanlianyida/wop/jdkhttp/JdkHttpTransportFaultInjectionTest.java": 25,
-"wop-sdk-jdkhttp/src/test/java/com/wanlianyida/wop/jdkhttp/JdkHttpTransportPhaseTest.java": 10,
+"wop-sdk-jdkhttp/src/test/java/com/wanlianyida/wop/jdkhttp/JdkHttpTransportPhaseTest.java": 12,
 "wop-sdk-jdkhttp/src/test/java/com/wanlianyida/wop/jdkhttp/JdkHttpTransportTest.java": 19,
 "wop-sdk-okhttp/src/main/java/com/wanlianyida/wop/okhttp/OkHttpTransport.java": 10,
 "wop-sdk-okhttp/src/main/java/com/wanlianyida/wop/okhttp/OkHttpTransportFactory.java": 7,
