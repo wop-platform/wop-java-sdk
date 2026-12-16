@@ -106,10 +106,9 @@ jobs:
           key: jackson-matrix-${{ matrix.jackson }}-${{ runner.os }}-${{ runner.arch }}-maven-${{ hashFiles('**/pom.xml') }}
           restore-keys: |
             jackson-matrix-${{ matrix.jackson }}-${{ runner.os }}-${{ runner.arch }}-maven-
-      # Resolver 收到 429/503 时按次数线性退避重试。默认 3 次、5/10/15 秒，
-      # 覆盖不了 Central 对共享出口 IP 的限流窗。放宽到 4 次、15/30/45/60 秒。
+      # 429/503 的重试预算（4 次、15/30/45/60 秒）在 .mvn/maven.config，全部 mvn 调用共用。
       - name: Test wop-sdk-jackson on Jackson ${{ matrix.jackson }}
-        run: mvn -B -pl wop-sdk-jackson -am test -Djacoco.skip=true -Djackson.version=${{ matrix.jackson }} -Daether.connector.http.retryHandler.count=4 -Daether.connector.http.retryHandler.interval=15000
+        run: mvn -B -pl wop-sdk-jackson -am test -Djacoco.skip=true -Djackson.version=${{ matrix.jackson }}
 
   # 变异点快照漂移检测（wop-specs D7：PR 级秒级防线；完整变异跑见 mutation job
   # 定期档 / scripts/mutation-check.py 手动档）。
