@@ -52,7 +52,10 @@ public final class UnirestTransport implements Transport {
     }
 
     public UnirestTransport(String baseUrl) {
-        this(baseUrl, new UnirestInstance(new Config().connectTimeout(10_000)
+        this(baseUrl, new UnirestInstance(new Config()
+                // §7.4.1：Unirest 默认 followRedirects=true，跟随会改写已签名语义
+                .followRedirects(false)
+                .connectTimeout(10_000)
                 // 停发 Accept-Encoding:gzip 协商——JavaResponse.getContent() 对 gzip 响应透明解压，
                 // 解压后长度≠声明 Content-Length（压缩大小），截断校验会误杀所有 gzip 响应
                 .requestCompression(false)));
@@ -268,6 +271,11 @@ public final class UnirestTransport implements Transport {
      * 则是其他异常，不能重试。
      */
     private static WopSdkException.Phase phaseOf(UnirestException e) {
+        return phaseOfCause(e);
+    }
+
+    /** cause 链上出现连接阶段异常即 CONNECT（DNS 不可解析、连接拒绝、路由不可达）。 */
+    static WopSdkException.Phase phaseOfCause(Throwable e) {
         Throwable cause = e;
         while (cause != null) {
             if (cause instanceof java.net.ConnectException

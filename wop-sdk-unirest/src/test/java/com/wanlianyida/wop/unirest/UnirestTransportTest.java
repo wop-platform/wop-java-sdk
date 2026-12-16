@@ -279,6 +279,37 @@ class UnirestTransportTest {
     }
 
     @Test
+    void doesNotFollowRedirects() throws Exception {
+        // §7.4.1：Unirest 默认 followRedirects=true，跟随会改写已签名语义
+        server.enqueue(new MockResponse().setResponseCode(302).setHeader("Location", "/elsewhere"));
+        enqueue(200, "should-not-be-reached");
+        server.start();
+
+        UnirestTransport transport = new UnirestTransport(server.url("/").toString());
+        assertEquals(302, transport.send(
+                new RequestDraft("POST", "/gateway/x", headers(), new byte[]{1})).statusCode());
+        assertEquals("/gateway/x", server.takeRequest().getPath());
+        assertEquals(1, server.getRequestCount(), "不得跟随重定向发起第二次请求");
+    }
+
+    @Test
+    void phaseOfCauseClassifiesConnectStageFailures() {
+        assertEquals(com.wanlianyida.wop.WopSdkException.Phase.CONNECT,
+                UnirestTransport.phaseOfCause(new java.net.ConnectException("refused")));
+        assertEquals(com.wanlianyida.wop.WopSdkException.Phase.CONNECT,
+                UnirestTransport.phaseOfCause(new java.net.UnknownHostException("no-such-host")));
+        assertEquals(com.wanlianyida.wop.WopSdkException.Phase.CONNECT,
+                UnirestTransport.phaseOfCause(new java.net.NoRouteToHostException("unreachable")));
+        // 包装在外层异常里也要识别
+        assertEquals(com.wanlianyida.wop.WopSdkException.Phase.CONNECT,
+                UnirestTransport.phaseOfCause(
+                        new RuntimeException(new java.net.ConnectException("refused"))));
+        // 无连接阶段异常的链（读阶段失败）→ SENT，不重试
+        assertEquals(com.wanlianyida.wop.WopSdkException.Phase.SENT,
+                UnirestTransport.phaseOfCause(new java.net.SocketTimeoutException("read timed out")));
+    }
+
+    @Test
     void supportsTransportCallAdvertised() {
         assertTrue(new UnirestTransport().supportsTransportCall());
     }
