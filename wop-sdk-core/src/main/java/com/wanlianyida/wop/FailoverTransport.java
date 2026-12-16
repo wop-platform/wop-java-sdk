@@ -8,7 +8,7 @@ import java.net.UnknownHostException;
 import java.util.List;
 
 /**
- * Failover 包装传输（§7.3 P2）：主网关固定优先 + 备用有序切换；仅连接阶段失败可重试（K4）。
+ * Failover 包装传输（§7.3）：主网关固定优先 + 备用有序切换；仅连接阶段失败可重试（K4）。
  */
 public final class FailoverTransport implements Transport {
 
@@ -32,6 +32,10 @@ public final class FailoverTransport implements Transport {
         // §7.1：单参 Transport 只打构造期 baseUrl，不迭代候选、不报错
         if (!delegate.supportsTransportCall()) {
             return delegate.send(draft);
+        }
+        // 未配备用网关：本笔不发生 Failover，底层异常原样上抛（不产出 K22 消息）
+        if (candidates.size() <= 1) {
+            return delegate.send(draft, mergeCall(call, candidates.get(0)));
         }
         int maxAttempts = 1 + Math.min(maxRetryCount, Math.max(0, candidates.size() - 1));
         WopSdkException last = null;

@@ -18,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** P2：Failover 连接阶段重试与 K22 错误消息。 */
+/** Failover：连接阶段重试判定与 K22 错误消息。 */
 class FailoverTransportTest {
 
     private static final String RSA_PRIV = TestVectors.keys("rsa3072").path("privatePkcs8B64").asText();
@@ -158,6 +158,34 @@ class FailoverTransportTest {
     void isPreSendRetryableDetectsConnectException() {
         assertTrue(FailoverTransport.isPreSendRetryable(
                 new WopSdkException("x", new ConnectException("refused"))));
+    }
+
+    @Test
+    void noBackupDoesNotWrapIntoK22Message() {
+        // 未配备用：底层异常原样上抛，不产出「全部网关地址不可用」
+        Transport delegate = new Transport() {
+            @Override
+            public boolean supportsTransportCall() {
+                return true;
+            }
+
+            @Override
+            public TransportResponse send(RequestDraft d) {
+                throw new WopSdkException("boom", new ConnectException("refused"));
+            }
+
+            @Override
+            public TransportResponse send(RequestDraft d, TransportCall c) {
+                throw new WopSdkException("boom", new ConnectException("refused"));
+            }
+        };
+        WopRequestContext ctx = context(Collections.singletonList("https://a.example.com/gateway"), 3);
+
+        WopSdkException error = assertThrows(WopSdkException.class,
+                () -> new FailoverTransport(delegate, ctx).send(draft(), ctx.toTransportCall()));
+
+        assertEquals("boom", error.getMessage());
+        assertTrue(!error.getMessage().contains("网关地址不可用"));
     }
 
     @Test
