@@ -13,8 +13,10 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -220,5 +222,73 @@ class FailoverTransportTest {
 
         assertEquals("boom", error.getMessage(), "底层失败原样上抛，不包装成 K22 消息");
         assertEquals(1, calls.get(), "降级后不得重试（否则同一请求会重复投递）");
+    }
+    @Test
+    void optionsServerRootOverrideSkipsFailover() {
+        // K3：options.serverRoot 覆盖后本笔候选只有覆盖值，首候选失败不切备用
+        WopRequestContext ctx = WopRequestContext.resolve(new WopSdkConfig.Builder()
+                .appKey("app_001")
+                .suite("WOP-RSA3072-SHA256")
+                .merchantPrivateKey(RSA_PRIV)
+                .platformPublicKey(RSA_PUB)
+                .serverRoot("https://a.example.com/gateway")
+                .backupServerRoots("https://b.example.com/gateway")
+                .expiredSeconds(1800L)
+                .httpClient(new HttpClientSettings(10_000, 30_000, 3))
+                .build(), WopRequestOptions.builder()
+                .serverRoot("https://override.example.com/gateway")
+                .build());
+        AtomicInteger attempts = new AtomicInteger();
+        AtomicReference<String> sentRoot = new AtomicReference<>();
+        Transport delegate = new Transport() {
+            @Override
+            public boolean supportsTransportCall() {
+                return true;
+            }
+            @Override
+            public TransportResponse send(RequestDraft d) {
+                throw new IllegalStateException("不得走单参路径");
+            }
+            @Override
+            public TransportResponse send(RequestDraft d, TransportCall call) {
+                attempts.incrementAndGet();
+                sentRoot.set(call.serverRoot());
+                throw new WopSdkException("连接失败", new ConnectException("refused"));
+            }
+        };
+        WopSdkException ex = assertThrows(WopSdkException.class,
+                () -> new FailoverTransport(delegate, ctx).send(draft(), ctx.toTransportCall()));
+        assertEquals(1, attempts.get(), "覆盖后首候选失败不切备用");
+        assertEquals("https://override.example.com/gateway", sentRoot.get());
+        assertFalse(ex.getMessage().contains("全部网关地址不可用"), ex.getMessage());
+    }
+    @Test
+    void noBackupStillPassesServerRootExplicitly() {
+        // 未配备用网关：单次投递也显式下发候选地址，Transport 不依赖自身默认 baseUrl
+        WopRequestContext ctx = context(Collections.singletonList(
+                "https://only.example.com/gateway"), 3);
+        AtomicInteger attempts = new AtomicInteger();
+        AtomicReference<String> sentRoot = new AtomicReference<>();
+        Transport delegate = new Transport() {
+            @Override
+            public boolean supportsTransportCall() {
+                return true;
+            }
+            @Override
+            public TransportResponse send(RequestDraft d) {
+                throw new IllegalStateException("不得走单参路径");
+            }
+            @Override
+            public TransportResponse send(RequestDraft d, TransportCall call) {
+                attempts.incrementAndGet();
+                sentRoot.set(call.serverRoot());
+                throw new WopSdkException("连接失败", new ConnectException("refused"));
+            }
+        };
+        WopSdkException ex = assertThrows(WopSdkException.class,
+                () -> new FailoverTransport(delegate, ctx).send(draft(), ctx.toTransportCall()));
+        assertEquals(1, attempts.get());
+        assertEquals("https://only.example.com/gateway", sentRoot.get());
+        assertEquals("连接失败", ex.getMessage());
     }
 }
