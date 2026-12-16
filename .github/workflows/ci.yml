@@ -98,15 +98,14 @@ jobs:
           show-download-progress: true
       # setup-java 的缓存 key 不含矩阵腿。两腿共用一个 key，先完成者写入。
       # 另一腿每次都缺本腿的 Jackson 构件，必走 Central。故改用按腿分 key 的缓存。
-      # 固定写 Linux-x64 而不用 runner.arch：后者取值是大写 X64，回退前缀对不上 setup-java 的 key。
+      # 回退只到本腿旧缓存。actions/cache 与 setup-java 写出的缓存 version 不同，前缀永不匹配。
       - name: Cache Maven repository per Jackson leg
         uses: actions/cache@v6
         with:
           path: ~/.m2/repository
-          key: jackson-matrix-${{ matrix.jackson }}-Linux-x64-maven-${{ hashFiles('**/pom.xml') }}
+          key: jackson-matrix-${{ matrix.jackson }}-${{ runner.os }}-${{ runner.arch }}-maven-${{ hashFiles('**/pom.xml') }}
           restore-keys: |
-            jackson-matrix-${{ matrix.jackson }}-Linux-x64-maven-
-            setup-java-Linux-x64-maven-
+            jackson-matrix-${{ matrix.jackson }}-${{ runner.os }}-${{ runner.arch }}-maven-
       # Resolver 收到 429/503 时按次数线性退避重试。默认 3 次、5/10/15 秒，
       # 覆盖不了 Central 对共享出口 IP 的限流窗。放宽到 4 次、15/30/45/60 秒。
       - name: Test wop-sdk-jackson on Jackson ${{ matrix.jackson }}
