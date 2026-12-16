@@ -11,13 +11,13 @@ wire byte formats.
 
 - Protocol sources: [crypto-strategy-spec.md](https://github.com/wop-platform/wop-specs/blob/main/crypto/crypto-strategy-spec.md) (v0.4-draft) + [wop-sdk-spec.md](https://github.com/wop-platform/wop-specs/blob/main/docs/specs/wop-sdk-spec.md) (v1.0-ratified)
 - Vector source of truth: [crypto-vectors.json](https://github.com/wop-platform/wop-specs/blob/main/crypto/crypto-vectors.json) (fetched at build time from the pinned commit SHA with sha256 verification; no copy kept in this repo)
-- JDK 8+, Maven multi-module (`groupId: com.wanlianyida`, version 0.4.0-rc.1; the unirest adapter requires Java 11+ at runtime — JDK 8 users should use the okhttp/jdkhttp adapters)
+- JDK 8+, Maven multi-module (`groupId: com.wanlianyida`, version 0.4.0-rc.2; the unirest adapter requires Java 11+ at runtime — JDK 8 users should use the okhttp/jdkhttp adapters)
 - Single runtime dependency: BouncyCastle (the only supported path for SM2/SM3/SM4)
 
 | Module | Description |
 |--------|-------------|
 | `wop-sdk-core` | Protocol core: suite parsing, canonicalRequest, `x-wop-sign` sign/verify, `x-wop-content-digest`, L2 digital envelope, F6 verification order, I7 error obfuscation; hosts the `Transport` abstraction |
-| `wop-sdk-jackson` | Jackson `BodyEncoder` adapter: DTO / Map / List encoded to UTF-8 JSON (jackson-databind dependency is `provided`; bring your own version) |
+| `wop-sdk-jackson` | Jackson `BodyEncoder` adapter: DTO / Map / List encoded to UTF-8 JSON (jackson-databind dependency is `provided`; bring your own version; the default mapper encodes decimals and date-times per the platform contract) |
 | `wop-sdk-okhttp` | OkHttp adapter (okhttp dependency is `provided`; bring your own version) |
 | `wop-sdk-jdkhttp` | `HttpURLConnection` adapter (zero extra dependencies, Java 8 floor; standard methods only — PATCH and other extension methods are rejected, see module javadoc) |
 | `wop-sdk-unirest` | Kong Unirest 4.x adapter (unirest-java-core dependency is `provided`; bring your own version) |
@@ -32,26 +32,26 @@ Supported suites: `WOP-RSA2048-SHA256` / `WOP-RSA3072-SHA256` / `WOP-RSA4096-SHA
 <dependency>
   <groupId>com.wanlianyida</groupId>
   <artifactId>wop-sdk-core</artifactId>
-  <version>0.4.0-rc.1</version>
+  <version>0.4.0-rc.2</version>
 </dependency>
 
 <!-- Optional adapter (pick one): okhttp / unirest client dependencies are provided (bring your own; for unirest that is com.konghq:unirest-java-core) / jdkhttp has zero extra dependencies. The unirest adapter creates its own UnirestInstance by default — for long-running services, inject a shared instance via the constructor and close it on shutdown. Adapters register via META-INF/services and can be resolved through core's TransportFactory.discover() (ServiceLoader) — it requires exactly one adapter on the classpath; zero or multiple fail fast with a configuration error -->
 <dependency>
   <groupId>com.wanlianyida</groupId>
   <artifactId>wop-sdk-okhttp</artifactId>
-  <version>0.4.0-rc.1</version>
+  <version>0.4.0-rc.2</version>
 </dependency>
 <!-- or -->
 <dependency>
   <groupId>com.wanlianyida</groupId>
   <artifactId>wop-sdk-jdkhttp</artifactId>
-  <version>0.4.0-rc.1</version>
+  <version>0.4.0-rc.2</version>
 </dependency>
 <!-- or -->
 <dependency>
   <groupId>com.wanlianyida</groupId>
   <artifactId>wop-sdk-unirest</artifactId>
-  <version>0.4.0-rc.1</version>
+  <version>0.4.0-rc.2</version>
 </dependency>
 
 <!-- Optional: encoder needed only when passing a DTO as the body (jackson-databind dependency is provided; bring your own version).
@@ -59,7 +59,7 @@ Supported suites: `WOP-RSA2048-SHA256` / `WOP-RSA3072-SHA256` / `WOP-RSA4096-SHA
 <dependency>
   <groupId>com.wanlianyida</groupId>
   <artifactId>wop-sdk-jackson</artifactId>
-  <version>0.4.0-rc.1</version>
+  <version>0.4.0-rc.2</version>
 </dependency>
 ```
 
@@ -117,21 +117,64 @@ object is encoded to UTF-8 JSON by the `BodyEncoder`, and both the digest and L2
 encoded bytes.
 
 ```java
-// Discovered via ServiceLoader when wop-sdk-jackson is on the classpath; a custom mapper can be injected
+// Discovered via ServiceLoader when wop-sdk-jackson is on the classpath
 WopClient client = WopClient.builder()
         .appKey("app_001").suite("WOP-RSA2048-SHA256")
         .merchantPrivateKey(merchantPrivateKey).platformPublicKey(platformPublicKey)
-        .bodyEncoder(new JacksonBodyEncoder(new ObjectMapper()))  // optional
+        .bodyEncoder(new JacksonBodyEncoder())  // optional
         .build();
 
 OrderCreateBody dto = new OrderCreateBody("W1", 100);
 RequestDraft draft = client.buildRequest("POST", "/gateway/order/create", dto, SecurityLevel.L0);
 ```
 
-Encoding failures (circular references, non-serializable types) throw `WopError`
+### Default Encoding Rules
+
+`new JacksonBodyEncoder()` uses the default mapper. The default mapper encodes the types in the table below per the
+platform contract (wop-specs appendix O6).
+
+| Type | Wire form |
+|---|---|
+| `BigDecimal` | JSON number with the original digits and no exponent: `1.10`, `0.0000001`; `1E+21` is written as `1000000000000000000000`. Plain writing is bounded by Jackson `StreamWriteConstraints` default scale range (-9999 to 9999): `1E+9999` and `1E-9999` pass, `1E+10000` and `1E-10000` fail to encode |
+| `float` / `double` | Java's shortest round-trip form, unchanged, exponent allowed |
+| `LocalDateTime`, `LocalDate`, `Instant`, `OffsetDateTime`, `ZonedDateTime`, `java.util.Date`, `Calendar`, `java.sql.Timestamp`, `java.sql.Date` | `yyyy-MM-dd HH:mm:ss`; a non-zero sub-second appends `.SSS` with finer digits truncated; values with a zone are converted to the +08:00 wall clock; `LocalDate` and `java.sql.Date` are `yyyy-MM-dd` (the +08:00 calendar day); years outside 1 to 9999 fail to encode |
+| `NaN`, `+Infinity`, `-Infinity` (including `DoubleAdder` and custom `Number` text) | Encoding fails |
+| lambdas, method references, dynamic proxies, `AutoCloseable` types, circular references, types in the `java.time` package not listed above (`LocalTime`, `Duration`, `Period`, `ChronoUnit`, ..., subpackages included), `java.sql.Time` | Encoding fails |
+| Classes with no instance fields in the whole inheritance chain (zero-property classes, `new Object()`, anonymous empty classes, zero-component records, static fields or plain methods only, zero-field classes with `@JsonIgnore` methods or getters or `@JsonIgnoreProperties`) | `{}` |
+| Classes with instance fields but no visible properties (all private with no getters, every property dropped by `@JsonIgnore` / `@JsonIgnoreProperties`, or `transient` fields) | Encoding fails |
+
+- The date-time types and `BigDecimal` in the table above produce the same text when used as Map keys; the key path applies the same rejection rules as the value path (non-finite `Double` / `Float` keys and rejected types as keys fail to encode). `Number` subclasses used as keys are validated the same way: a `DoubleAdder` or custom `Number` whose `toString()` is not a JSON number (such as `NaN`) fails to encode; finite values output their numeric text. `Optional`, `OptionalInt`, `OptionalLong` and `OptionalDouble` fail to encode as values and as Map keys; `BigDecimal` keys validate the scale range like values (`1E+9999` and `1E-9999` pass, beyond ±9999 fails).
+- The output of the types in the table does not depend on the JVM default time zone or locale.
+- `null`, empty Maps and empty collections stay as they are (`null`, `{}`, `[]`).
+- The date-time types above ignore `@JsonFormat`; inject your own mapper when you need another format.
+- The content written by `@JsonRawValue` and custom serializers is the caller's responsibility; the default mapper does not validate it.
+
+### Taking Over with a Custom Mapper
+
+Inject your own mapper when you need other serialization settings. The SDK never changes the injected mapper; it decides
+the wire bytes and which values fail to encode. For example, an injected `new ObjectMapper()` fails to encode
+zero-property classes as Jackson does by default; only a mapper with `FAIL_ON_EMPTY_BEANS` disabled writes `{}`.
+
+```java
+ObjectMapper mapper = new ObjectMapper().registerModule(new JavaTimeModule());  // jackson-datatype-jsr310 is yours to provide
+WopClient client = WopClient.builder()
+        .appKey("app_001").suite("WOP-RSA2048-SHA256")
+        .merchantPrivateKey(merchantPrivateKey).platformPublicKey(platformPublicKey)
+        .bodyEncoder(new JacksonBodyEncoder(mapper))
+        .build();
+```
+
+Encoding failures (circular references, non-serializable types, non-finite values, the rejected types above) throw `WopError`
 (`category=configuration`, cause chain preserved) before signing and before any network IO. An object
 body with no `BodyEncoder` on the classpath throws `WopError` naming the `wop-sdk-jackson` module;
 the SDK never falls back to `toString()`.
+
+`wop-sdk-jackson` is built and tested with Jackson 2.18.11; `jackson-databind` is yours to provide (`provided`). The default
+encoding rules have three tiers by Jackson version:
+
+- **2.16 and above**: full contract (passes every test on 2.16.1, 2.17.2, 2.19.4, 2.21.4 and 2.22.3; self-referencing containers are rejected by Jackson's nesting depth constraint (default 1000 levels) and throw `WopError`).
+- **2.12 to 2.15**: self-referencing arrays / Lists / Maps and nesting deeper than the JVM stack throw `StackOverflowError` (not `WopError`; no 1000-level write constraint, the nesting limit depends on the JVM stack); the rest of the contract holds.
+- **2.11 and below**: does not meet the contract; do not use the default encoder.
 
 ## Key Preparation (D12 distribution contract)
 

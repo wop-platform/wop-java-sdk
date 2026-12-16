@@ -52,6 +52,7 @@ ClassLoader 优先，零 factory 时回退定义类加载器；恰一即用，�
 
 不做跨语言 JSON 字节相等承诺，也不新增跨语言黄金向量：各语言用各自标准 JSON 编码器，
 摘要与签名覆盖的是各自编码后的字节，协议层只要求同一请求内自洽。
+十进制与日期时间的线上形态由 [ADR-0004](0004-encoding-fidelity.md) 改为跨语言契约，本节对其不再适用。
 
 ## 证据
 
@@ -79,6 +80,7 @@ JSON 等于输入对象；`@JsonProperty` 改名字段（非空值）生效；St
 mvn -B -ntp -pl wop-sdk-jackson verify
 ```
 
-`JacksonBodyEncoderTest` 断言：无参构造与商户手写 `mapper.writeValueAsBytes(dto)` 同字节；
+`JacksonBodyEncoderTest` 断言：无参构造与商户手写 `mapper.writeValueAsBytes(dto)` 同字节
+（[ADR-0004](0004-encoding-fidelity.md) 之后限 String / int 字段的 DTO）；
 `@JsonProperty` 改名生效；注入自定义命名策略的 mapper 生效；`null` mapper 被拒；
 SPI 注册可被 `BodyEncoder.discover()` 发现；DTO 经 `WopClient` 后 digest 等于测试内独立算出的 SHA-256。

@@ -7,7 +7,7 @@
   <parent>
     <groupId>com.wanlianyida</groupId>
     <artifactId>wop-java-sdk</artifactId>
-    <version>0.4.0-rc.1</version>
+    <version>0.4.0-rc.2</version>
   </parent>
 
   <artifactId>wop-sdk-jackson</artifactId>
@@ -30,5 +30,43 @@
       <artifactId>junit-jupiter</artifactId>
       <scope>test</scope>
     </dependency>
+    <dependency>
+      <groupId>org.junit.platform</groupId>
+      <artifactId>junit-platform-launcher</artifactId>
+      <scope>test</scope>
+    </dependency>
   </dependencies>
+
+  <build>
+    <plugins>
+      <!-- 变异测试：PIT（mvn -pl wop-sdk-jackson org.pitest:pitest-maven:mutationCoverage） -->
+      <plugin>
+        <groupId>org.pitest</groupId>
+        <artifactId>pitest-maven</artifactId>
+        <version>1.9.7</version>
+        <configuration>
+          <targetClasses>
+            <param>com.wanlianyida.wop.jackson.*</param>
+          </targetClasses>
+          <targetTests>
+            <param>com.wanlianyida.wop.*</param>
+          </targetTests>
+          <outputFormats>
+            <param>HTML</param>
+            <param>XML</param>
+          </outputFormats>
+          <timestampedReports>false</timestampedReports>
+          <mutationThreshold>90</mutationThreshold>
+          <coverageThreshold>98</coverageThreshold>
+        </configuration>
+        <dependencies>
+          <dependency>
+            <groupId>org.pitest</groupId>
+            <artifactId>pitest-junit5-plugin</artifactId>
+            <version>1.0.0</version>
+          </dependency>
+        </dependencies>
+      </plugin>
+    </plugins>
+  </build>
 </project>

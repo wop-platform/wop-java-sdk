@@ -11,13 +11,13 @@ WOP 网关商户侧官方 Java 客户端：封装协议核心（签名 / 摘要 
 
 - 协议真源：[crypto-strategy-spec.md](https://github.com/wop-platform/wop-specs/blob/main/crypto/crypto-strategy-spec.md)（v0.4-draft）+ [wop-sdk-spec.md](https://github.com/wop-platform/wop-specs/blob/main/docs/specs/wop-sdk-spec.md)（v1.0-ratified）
 - 向量真源：[crypto-vectors.json](https://github.com/wop-platform/wop-specs/blob/main/crypto/crypto-vectors.json)（构建期按 commit SHA 钉版拉取 + sha256 校验，本仓不保留副本）
-- JDK 8+，Maven 多模块（`groupId: com.wanlianyida`，版本 0.4.0-rc.1；unirest 适配器运行时要求 Java 11+，JDK 8 用户请用 okhttp/jdkhttp 适配器）
+- JDK 8+，Maven 多模块（`groupId: com.wanlianyida`，版本 0.4.0-rc.2；unirest 适配器运行时要求 Java 11+，JDK 8 用户请用 okhttp/jdkhttp 适配器）
 - 运行时依赖仅 BouncyCastle（国密 SM2/SM3/SM4 唯一路径）
 
 | 模块 | 说明 |
 |------|------|
 | `wop-sdk-core` | 协议核心：套件解析、canonicalRequest、`x-wop-sign` 加验签、`x-wop-content-digest`、L2 数字信封、F6 校验顺序、I7 错误模糊化；含 `Transport` 抽象 |
-| `wop-sdk-jackson` | Jackson `BodyEncoder` 适配器：DTO / Map / List 编码为 UTF-8 JSON（jackson-databind 依赖 `provided`，商户自带版本） |
+| `wop-sdk-jackson` | Jackson `BodyEncoder` 适配器：DTO / Map / List 编码为 UTF-8 JSON（jackson-databind 依赖 `provided`，商户自带版本；默认 mapper 按平台契约编码十进制与日期时间） |
 | `wop-sdk-okhttp` | OkHttp 适配器（okhttp 依赖 `provided`，商户自带版本） |
 | `wop-sdk-jdkhttp` | `HttpURLConnection` 适配器（零额外依赖、Java 8 floor；仅标准方法集，PATCH 等扩展方法见模块 javadoc） |
 | `wop-sdk-unirest` | Kong Unirest 4.x 适配器（unirest-java-core 依赖 `provided`，商户自带版本；运行时要求 Java 11+，上游 4.x 字节码 major 55） |
@@ -35,7 +35,7 @@ WOP 网关商户侧官方 Java 客户端：封装协议核心（签名 / 摘要 
 <dependency>
   <groupId>com.wanlianyida</groupId>
   <artifactId>wop-sdk-jdkhttp</artifactId>
-  <version>0.4.0-rc.1</version>
+  <version>0.4.0-rc.2</version>
 </dependency>
 ```
 
@@ -95,26 +95,26 @@ trim；可打印 ASCII、无内部空白、≤128 字符，控制字符含 tab/�
 <dependency>
   <groupId>com.wanlianyida</groupId>
   <artifactId>wop-sdk-core</artifactId>
-  <version>0.4.0-rc.1</version>
+  <version>0.4.0-rc.2</version>
 </dependency>
 
 <!-- 可选适配器（三选一）：okhttp / unirest 的客户端依赖 scope=provided（商户自带版本，unirest 即 com.konghq:unirest-java-core） / jdkhttp 零额外依赖。unirest 适配器默认自建 UnirestInstance，长期运行建议经构造器注入复用单例并统一关闭。适配器经 META-INF/services 注册，可由 core 的 TransportFactory.discover()（ServiceLoader）解析——要求 classpath 恰一适配器，零/多均以配置错误 fail-fast -->
 <dependency>
   <groupId>com.wanlianyida</groupId>
   <artifactId>wop-sdk-okhttp</artifactId>
-  <version>0.4.0-rc.1</version>
+  <version>0.4.0-rc.2</version>
 </dependency>
 <!-- 或 -->
 <dependency>
   <groupId>com.wanlianyida</groupId>
   <artifactId>wop-sdk-jdkhttp</artifactId>
-  <version>0.4.0-rc.1</version>
+  <version>0.4.0-rc.2</version>
 </dependency>
 <!-- 或 -->
 <dependency>
   <groupId>com.wanlianyida</groupId>
   <artifactId>wop-sdk-unirest</artifactId>
-  <version>0.4.0-rc.1</version>
+  <version>0.4.0-rc.2</version>
 </dependency>
 
 <!-- 可选：body 传 DTO 对象时需要的编码器（jackson-databind 依赖 scope=provided，商户自带版本）。
@@ -122,7 +122,7 @@ trim；可打印 ASCII、无内部空白、≤128 字符，控制字符含 tab/�
 <dependency>
   <groupId>com.wanlianyida</groupId>
   <artifactId>wop-sdk-jackson</artifactId>
-  <version>0.4.0-rc.1</version>
+  <version>0.4.0-rc.2</version>
 </dependency>
 ```
 
@@ -159,20 +159,61 @@ if (result.ok()) {
 `BodyEncoder` 编码为 UTF-8 JSON，digest 与 L2 加密覆盖编码后的字节。
 
 ```java
-// classpath 上有 wop-sdk-jackson 时经 ServiceLoader 自动发现；也可显式注入自定义 mapper
+// classpath 上有 wop-sdk-jackson 时经 ServiceLoader 自动发现
 WopClient client = WopClient.builder()
         .appKey("app_001").suite("WOP-RSA2048-SHA256")
         .merchantPrivateKey(merchantPrivateKey).platformPublicKey(platformPublicKey)
-        .bodyEncoder(new JacksonBodyEncoder(new ObjectMapper()))  // 可选
+        .bodyEncoder(new JacksonBodyEncoder())  // 可选
         .build();
 
 OrderCreateBody dto = new OrderCreateBody("W1", 100);
 RequestDraft draft = client.buildRequest("POST", "/gateway/order/create", dto, SecurityLevel.L0);
 ```
 
-编码失败（循环引用、不可序列化类型）在签名与任何网络 IO 之前抛 `WopError`（`category=configuration`，保留原因链）；
-classpath 无 `BodyEncoder` 且 body 为对象时同样抛 `WopError` 并指明需引入 `wop-sdk-jackson`，
-绝不回退 `toString()`。
+### 默认编码规则
+
+`new JacksonBodyEncoder()` 使用默认 mapper。默认 mapper 按平台契约（wop-specs 附录 O6）编码下表各类型。
+
+| 类型 | 线上形态 |
+|---|---|
+| `BigDecimal` | 原 digits 的 JSON number，不带指数：`1.10`、`0.0000001`；`1E+21` 输出 `1000000000000000000000`。平铺受 Jackson `StreamWriteConstraints` 默认 scale 范围（-9999 至 9999）限制：`1E+9999` 与 `1E-9999` 通过，`1E+10000` 与 `1E-10000` 编码失败 |
+| `float` / `double` | Java 最短往返表示，不改写，可以带指数 |
+| `LocalDateTime`、`LocalDate`、`Instant`、`OffsetDateTime`、`ZonedDateTime`、`java.util.Date`、`Calendar`、`java.sql.Timestamp`、`java.sql.Date` | `yyyy-MM-dd HH:mm:ss`；亚秒非零时追加 `.SSS`，更细部分截断；带时区的值换算到 +08:00 墙钟；`LocalDate` 与 `java.sql.Date` 为 `yyyy-MM-dd`（按 +08:00 日历日）；年份不在 1 至 9999 编码失败 |
+| `NaN`、`+Infinity`、`-Infinity`（含 `DoubleAdder` 与自定义 `Number` 的文本） | 编码失败 |
+| lambda、方法引用、动态代理、`AutoCloseable` 类型、循环引用、`java.time` 包中上表以外的类型（`LocalTime`、`Duration`、`Period`、`ChronoUnit` 等，含子包）、`java.sql.Time` | 编码失败 |
+| 继承链上没有任何实例字段的类（零属性的类、`new Object()`、匿名空类、零分量的 record、仅 static 字段或普通方法、带 `@JsonIgnore` 方法或 getter 与 `@JsonIgnoreProperties` 的零字段类） | `{}` |
+| 有实例字段但没有任何可见属性的类（全是 private 且没有 getter，属性全被 `@JsonIgnore` / `@JsonIgnoreProperties` 丢弃，或 `transient` 字段） | 编码失败 |
+
+- 上表的日期时间类型与 `BigDecimal` 作 Map 键时输出同一文本；键位置与值位置遵守同一套拒绝规则（非有限的 `Double` / `Float` 键、拒绝类型作键都编码失败）。`Number` 子类作键同样校验：`DoubleAdder`、自定义 `Number` 的 `toString()` 不是 JSON 数字（如 `NaN`）就编码失败，有限值照常输出数字文本。`Optional`、`OptionalInt`、`OptionalLong`、`OptionalDouble` 在值位置与 Map 键位置都编码失败；`BigDecimal` 键与值位置同样校验 scale 范围（`1E+9999`、`1E-9999` 放行，超出 ±9999 编码失败）。
+- 上表类型的输出不随 JVM 默认时区与地区变化。
+- `null`、空 Map、空集合保持原样（`null`、`{}`、`[]`）。
+- 上表的日期时间类型忽略 `@JsonFormat`；需要自定义格式时注入自己的 mapper。
+- `@JsonRawValue` 与自定义序列化器输出的内容由调用方负责，默认 mapper 不校验。
+
+### 自定义 mapper 接管
+
+需要其他序列化配置时注入自己的 mapper。SDK 不改动注入的 mapper；线上字节与哪些值编码失败由该 mapper 决定。
+例如注入 `new ObjectMapper()` 时，零属性的类按 Jackson 默认行为编码失败；注入关闭 `FAIL_ON_EMPTY_BEANS`
+的 mapper 才输出 `{}`。
+
+```java
+ObjectMapper mapper = new ObjectMapper().registerModule(new JavaTimeModule());  // jackson-datatype-jsr310 由商户自带
+WopClient client = WopClient.builder()
+        .appKey("app_001").suite("WOP-RSA2048-SHA256")
+        .merchantPrivateKey(merchantPrivateKey).platformPublicKey(platformPublicKey)
+        .bodyEncoder(new JacksonBodyEncoder(mapper))
+        .build();
+```
+
+编码失败（循环引用、不可序列化类型、非有限值、上表拒绝类型）在签名与任何网络 IO 之前抛 `WopError`
+（`category=configuration`，保留原因链）；classpath 无 `BodyEncoder` 且 body 为对象时同样抛 `WopError`
+并指明需引入 `wop-sdk-jackson`，绝不回退 `toString()`。
+
+`wop-sdk-jackson` 以 Jackson 2.18.11 构建与测试，`jackson-databind` 由商户自带（`provided`）。默认编码规则按 Jackson 版本分三档：
+
+- **2.16 及以上**：满足完整契约（2.16.1、2.17.2、2.19.4、2.21.4、2.22.3 全部通过；自引用容器由 Jackson 的嵌套深度约束（默认 1000 层）拒绝，抛 `WopError`）。
+- **2.12 至 2.15**：自引用数组 / List / Map 与超出 JVM 栈深的嵌套抛 `StackOverflowError`（不是 `WopError`；无 1000 层写约束，嵌套上限依赖 JVM 栈），其余满足完整契约。
+- **2.11 及以下**：不满足，不要使用默认编码器。
 
 ## 密钥准备（D12 分发契约）
 

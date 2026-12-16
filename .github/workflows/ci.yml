@@ -70,15 +70,34 @@ jobs:
           distribution: temurin
           java-version: '17'
           cache: maven
-      - name: PIT mutation coverage (wop-sdk-core)
-        run: mvn -B -ntp -pl wop-sdk-core test-compile org.pitest:pitest-maven:mutationCoverage
+      - name: PIT mutation coverage (wop-sdk-core, wop-sdk-jackson)
+        run: mvn -B -ntp -pl wop-sdk-core,wop-sdk-jackson test-compile org.pitest:pitest-maven:mutationCoverage
       - name: Upload PIT reports
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: pit-reports
-          path: 'wop-sdk-core/target/pit-reports/'
+          path: |
+            wop-sdk-core/target/pit-reports/
+            wop-sdk-jackson/target/pit-reports/
           if-no-files-found: warn
+
+  jackson-matrix:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        jackson: ['2.16.1', '2.22.3']
+    steps:
+      - uses: actions/checkout@v7
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Test wop-sdk-jackson on Jackson ${{ matrix.jackson }}
+        run: mvn -B -ntp -pl wop-sdk-jackson -am test -Djacoco.skip=true -Djackson.version=${{ matrix.jackson }}
 
   # 变异点快照漂移检测（wop-specs D7：PR 级秒级防线；完整变异跑见 mutation job
   # 定期档 / scripts/mutation-check.py 手动档）。
