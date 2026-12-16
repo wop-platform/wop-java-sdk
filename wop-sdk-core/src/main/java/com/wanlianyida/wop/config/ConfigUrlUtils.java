@@ -37,7 +37,8 @@ public final class ConfigUrlUtils {
         }
         StringBuilder normalized = new StringBuilder("https://");
         normalized.append(parsed.getHost().toLowerCase(java.util.Locale.ROOT));
-        if (parsed.getPort() > 0) {
+        // 显式默认端口（https:443）与省略等价，归一为省略形式（URI 无 getDefaultPort）
+        if (parsed.getPort() > 0 && parsed.getPort() != 443) {
             normalized.append(':').append(parsed.getPort());
         }
         normalized.append(parsed.getPath());

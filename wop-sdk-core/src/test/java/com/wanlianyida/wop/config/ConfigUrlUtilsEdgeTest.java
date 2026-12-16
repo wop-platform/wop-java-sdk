@@ -49,6 +49,9 @@ class ConfigUrlUtilsEdgeTest {
                 ConfigUrlUtils.validateGatewayUrl("https://gw.example.com", "serverRoot"));
         assertEquals("https://gw.example.com",
                 ConfigUrlUtils.validateGatewayUrl("https://gw.example.com/", "serverRoot"));
+        // 显式默认端口与省略等价：归一为省略形式（候选去重据此判定同一台网关）
+        assertEquals("https://gw.example.com/gateway",
+                ConfigUrlUtils.validateGatewayUrl("https://gw.example.com:443/gateway", "serverRoot"));
         // 空 user-info（"@" 存在但无凭证）→ 不视为携带凭证，正常归一化
         assertEquals("https://gw.example.com/gateway",
                 ConfigUrlUtils.validateGatewayUrl("https://@gw.example.com/gateway", "serverRoot"));
