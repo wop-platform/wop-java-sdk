@@ -96,8 +96,9 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
+          show-download-progress: true
       - name: Test wop-sdk-jackson on Jackson ${{ matrix.jackson }}
-        run: mvn -B -ntp -pl wop-sdk-jackson -am test -Djacoco.skip=true -Djackson.version=${{ matrix.jackson }}
+        run: mvn -B -pl wop-sdk-jackson -am test -Djacoco.skip=true -Djackson.version=${{ matrix.jackson }}
 
   # 变异点快照漂移检测（wop-specs D7：PR 级秒级防线；完整变异跑见 mutation job
   # 定期档 / scripts/mutation-check.py 手动档）。
