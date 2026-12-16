@@ -95,9 +95,20 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-          cache: maven
+          show-download-progress: true
+      # setup-java 的缓存 key 不含矩阵腿。两腿共用一个 key，先完成者写入。
+      # 另一腿每次都缺本腿的 Jackson 构件，必走 Central。故改用按腿分 key 的缓存。
+      # 回退只到本腿旧缓存。actions/cache 与 setup-java 写出的缓存 version 不同，前缀永不匹配。
+      - name: Cache Maven repository per Jackson leg
+        uses: actions/cache@v6
+        with:
+          path: ~/.m2/repository
+          key: jackson-matrix-${{ matrix.jackson }}-${{ runner.os }}-${{ runner.arch }}-maven-${{ hashFiles('**/pom.xml') }}
+          restore-keys: |
+            jackson-matrix-${{ matrix.jackson }}-${{ runner.os }}-${{ runner.arch }}-maven-
+      # 429/503 的重试预算（4 次、15/30/45/60 秒）在 .mvn/maven.config，全部 mvn 调用共用。
       - name: Test wop-sdk-jackson on Jackson ${{ matrix.jackson }}
-        run: mvn -B -ntp -pl wop-sdk-jackson -am test -Djacoco.skip=true -Djackson.version=${{ matrix.jackson }}
+        run: mvn -B -pl wop-sdk-jackson -am test -Djacoco.skip=true -Djackson.version=${{ matrix.jackson }}
 
   # 变异点快照漂移检测（wop-specs D7：PR 级秒级防线；完整变异跑见 mutation job
   # 定期档 / scripts/mutation-check.py 手动档）。
