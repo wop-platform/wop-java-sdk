@@ -71,10 +71,7 @@ public final class ConfigUrlUtils {
 
     private static String rawUserInfo(URI parsed) {
         String authority = parsed.getRawAuthority();
-        if (authority == null) {
-            return null;
-        }
-        int at = authority.lastIndexOf('@');
+        int at = authority == null ? -1 : authority.lastIndexOf('@');
         return at < 0 ? null : authority.substring(0, at);
     }
 

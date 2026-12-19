@@ -60,6 +60,9 @@ class ConfigUrlUtilsEdgeTest {
         assertFalse(unparseable.getMessage().contains("user:pw"), unparseable.getMessage());
         assertEquals("serverRoot 须为 HTTPS 绝对 URL: http://gw.example.com/%41",
                 urlError("http://gw.example.com/%41", "serverRoot").getMessage());
+        assertEquals("serverRoot 不得含 query 或 fragment: https://gw.example.com/gateway?q=1",
+                urlError("https://@gw.example.com/gateway?q=1", "serverRoot").getMessage());
+        assertEquals("serverRoot 不是合法 URL", urlError("https:user:pw@gw.example.com", "serverRoot").getMessage());
     }
 
     @Test
