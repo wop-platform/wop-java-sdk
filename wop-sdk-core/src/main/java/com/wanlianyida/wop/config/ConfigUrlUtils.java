@@ -14,14 +14,14 @@ public final class ConfigUrlUtils {
     /** K20：HTTPS 绝对 URL，拒绝 query/fragment，加载时 trim 尾部 /。 */
     public static String validateGatewayUrl(String value, String fieldName) {
         if (value == null || value.trim().isEmpty()) {
-            throw WopError.configuration(fieldName + " 不是合法 URL");
+            throw WopError.configuration(fieldName + " 不是合法 URL: " + value);
         }
         String trimmed = value.trim();
         URI parsed;
         try {
             parsed = new URI(trimmed);
         } catch (URISyntaxException e) {
-            throw WopError.configuration(fieldName + " 不是合法 URL", e);
+            throw WopError.configuration(fieldName + " 不是合法 URL");
         }
         if (parsed.getScheme() == null || !"https".equalsIgnoreCase(parsed.getScheme())) {
             throw WopError.configuration(fieldName + " 须为 HTTPS 绝对 URL"
@@ -31,11 +31,11 @@ public final class ConfigUrlUtils {
             throw WopError.configuration(fieldName + " 不得含 query 或 fragment"
                     + echoWithoutUserInfo(parsed, trimmed));
         }
-        String rawUserInfo = rawUserInfo(parsed);
-        if (rawUserInfo != null && !rawUserInfo.isEmpty()) {
+        String userInfo = rawUserInfo(parsed);
+        if (userInfo != null && !userInfo.isEmpty()) {
             String host = parsed.getHost();
             throw WopError.configuration(fieldName + " 不得含 user-info"
-                    + (host == null || host.isEmpty() ? "" : ": " + host));
+                    + (host == null ? "" : ": " + host));
         }
         if (parsed.getHost() == null) {
             throw WopError.configuration(fieldName + " 不是合法 URL");
@@ -55,16 +55,15 @@ public final class ConfigUrlUtils {
     }
 
     private static String echoWithoutUserInfo(URI parsed, String trimmed) {
+        if (parsed.getHost() == null) {
+            return "";
+        }
         if (rawUserInfo(parsed) == null) {
             return ": " + trimmed;
         }
-        if (parsed.getHost() == null || parsed.getHost().isEmpty()) {
-            return "";
-        }
         try {
-            URI stripped = new URI(parsed.getScheme(), null, parsed.getHost(), parsed.getPort(),
+            return ": " + new URI(parsed.getScheme(), null, parsed.getHost(), parsed.getPort(),
                     parsed.getPath(), parsed.getQuery(), parsed.getFragment());
-            return ": " + stripped;
         } catch (URISyntaxException e) {
             return "";
         }

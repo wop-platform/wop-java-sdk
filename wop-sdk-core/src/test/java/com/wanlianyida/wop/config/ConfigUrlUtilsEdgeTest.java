@@ -22,7 +22,7 @@ class ConfigUrlUtilsEdgeTest {
 
     @Test
     void gatewayUrlValidationMessages() {
-        assertEquals("serverRoot 不是合法 URL", urlError(null, "serverRoot").getMessage());
+        assertTrue(urlError(null, "serverRoot").getMessage().contains("serverRoot 不是合法 URL: null"));
         assertTrue(urlError("   ", "serverRoot").getMessage().contains("serverRoot 不是合法 URL"));
         assertTrue(urlError("not a url", "serverRoot").getMessage().contains("serverRoot 不是合法 URL"));
         assertTrue(urlError("https://", "serverRoot").getMessage().contains("serverRoot 不是合法 URL"));
@@ -30,8 +30,8 @@ class ConfigUrlUtilsEdgeTest {
                 .contains("serverRoot 须为 HTTPS 绝对 URL"));
         assertTrue(urlError("/gateway", "serverRoot").getMessage()
                 .contains("serverRoot 须为 HTTPS 绝对 URL"));
-        assertTrue(urlError("https://gw.example.com/gateway?q=1", "backupServerRoots[1]").getMessage()
-                .contains("backupServerRoots[1] 不得含 query 或 fragment"));
+        assertTrue(urlError("https://gw.example.com/gateway?q=1", "backupServerRoots[0]").getMessage()
+                .contains("backupServerRoots[0] 不得含 query 或 fragment"));
         assertTrue(urlError("https://gw.example.com/gateway#f", "serverRoot").getMessage()
                 .contains("serverRoot 不得含 query 或 fragment"));
         WopError userInfo = urlError("https://user:pw@gw.example.com:8443/gateway", "serverRoot");
@@ -52,7 +52,14 @@ class ConfigUrlUtilsEdgeTest {
         assertEquals("serverRoot 不得含 query 或 fragment: https://gw.example.com?x=1",
                 queryUserInfo.getMessage());
         assertFalse(queryUserInfo.getMessage().contains("user:pw"), queryUserInfo.getMessage());
-        assertEquals("serverRoot 不是合法 URL", urlError("not a url", "serverRoot").getMessage());
+        assertEquals("serverRoot 不得含 query 或 fragment: https://gw.example.com:8443/path?q=1#f",
+                urlError("https://user:pw@gw.example.com:8443/path?q=1#f", "serverRoot").getMessage());
+        assertEquals("serverRoot 须为 HTTPS 绝对 URL", urlError("http:/user:pw@gw.example.com", "serverRoot").getMessage());
+        WopError unparseable = urlError("https://user:pw@gw example.com", "serverRoot");
+        assertEquals("serverRoot 不是合法 URL", unparseable.getMessage());
+        assertFalse(unparseable.getMessage().contains("user:pw"), unparseable.getMessage());
+        assertEquals("serverRoot 须为 HTTPS 绝对 URL: http://gw.example.com/%41",
+                urlError("http://gw.example.com/%41", "serverRoot").getMessage());
     }
 
     @Test
