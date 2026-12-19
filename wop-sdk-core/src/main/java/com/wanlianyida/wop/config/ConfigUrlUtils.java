@@ -18,20 +18,27 @@ public final class ConfigUrlUtils {
         }
         String trimmed = value.trim();
         URI parsed;
+        String userInfo;
         try {
             parsed = new URI(trimmed);
-            if (parsed.getScheme() == null || !"https".equalsIgnoreCase(parsed.getScheme())) {
-                throw WopError.configuration(fieldName + " 须为 HTTPS 绝对 URL"
-                        + echoWithoutUserInfo(parsed, trimmed));
-            }
-            if (parsed.getQuery() != null || parsed.getFragment() != null) {
-                throw WopError.configuration(fieldName + " 不得含 query 或 fragment"
-                        + echoWithoutUserInfo(parsed, trimmed));
+            String authority = parsed.getRawAuthority();
+            int at = authority == null ? -1 : authority.lastIndexOf('@');
+            userInfo = at < 0 ? null : authority.substring(0, at);
+            boolean notHttps = parsed.getScheme() == null || !"https".equalsIgnoreCase(parsed.getScheme());
+            boolean hasQueryOrFragment = parsed.getQuery() != null || parsed.getFragment() != null;
+            if (notHttps || hasQueryOrFragment) {
+                String echo = "";
+                if (parsed.getHost() != null) {
+                    echo = userInfo == null ? ": " + trimmed
+                            : ": " + new URI(parsed.getScheme(), null, parsed.getHost(), parsed.getPort(),
+                                    parsed.getPath(), parsed.getQuery(), parsed.getFragment());
+                }
+                throw WopError.configuration(fieldName
+                        + (notHttps ? " 须为 HTTPS 绝对 URL" : " 不得含 query 或 fragment") + echo);
             }
         } catch (URISyntaxException e) {
             throw WopError.configuration(fieldName + " 不是合法 URL");
         }
-        String userInfo = rawUserInfo(parsed);
         if (userInfo != null && !userInfo.isEmpty()) {
             String host = parsed.getHost();
             throw WopError.configuration(fieldName + " 不得含 user-info"
@@ -52,23 +59,6 @@ public final class ConfigUrlUtils {
             result = result.substring(0, result.length() - 1);
         }
         return result;
-    }
-
-    private static String echoWithoutUserInfo(URI parsed, String trimmed) throws URISyntaxException {
-        if (parsed.getHost() == null) {
-            return "";
-        }
-        if (rawUserInfo(parsed) == null) {
-            return ": " + trimmed;
-        }
-        return ": " + new URI(parsed.getScheme(), null, parsed.getHost(), parsed.getPort(),
-                parsed.getPath(), parsed.getQuery(), parsed.getFragment());
-    }
-
-    private static String rawUserInfo(URI parsed) {
-        String authority = parsed.getRawAuthority();
-        int at = authority == null ? -1 : authority.lastIndexOf('@');
-        return at < 0 ? null : authority.substring(0, at);
     }
 
     /** §7.7 API path 语法校验。 */
