@@ -4,6 +4,7 @@ import com.wanlianyida.wop.WopError;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -21,7 +22,7 @@ class ConfigUrlUtilsEdgeTest {
 
     @Test
     void gatewayUrlValidationMessages() {
-        assertTrue(urlError(null, "serverRoot").getMessage().contains("serverRoot 不是合法 URL: null"));
+        assertEquals("serverRoot 不是合法 URL", urlError(null, "serverRoot").getMessage());
         assertTrue(urlError("   ", "serverRoot").getMessage().contains("serverRoot 不是合法 URL"));
         assertTrue(urlError("not a url", "serverRoot").getMessage().contains("serverRoot 不是合法 URL"));
         assertTrue(urlError("https://", "serverRoot").getMessage().contains("serverRoot 不是合法 URL"));
@@ -29,14 +30,29 @@ class ConfigUrlUtilsEdgeTest {
                 .contains("serverRoot 须为 HTTPS 绝对 URL"));
         assertTrue(urlError("/gateway", "serverRoot").getMessage()
                 .contains("serverRoot 须为 HTTPS 绝对 URL"));
-        assertTrue(urlError("https://gw.example.com/gateway?q=1", "backupServerRoots[0]").getMessage()
-                .contains("backupServerRoots[0] 不得含 query 或 fragment"));
+        assertTrue(urlError("https://gw.example.com/gateway?q=1", "backupServerRoots[1]").getMessage()
+                .contains("backupServerRoots[1] 不得含 query 或 fragment"));
         assertTrue(urlError("https://gw.example.com/gateway#f", "serverRoot").getMessage()
                 .contains("serverRoot 不得含 query 或 fragment"));
-        assertTrue(urlError("https://user:pw@gw.example.com/gateway", "serverRoot").getMessage()
-                .contains("serverRoot 不得含 user-info"));
+        WopError userInfo = urlError("https://user:pw@gw.example.com:8443/gateway", "serverRoot");
+        assertEquals("serverRoot 不得含 user-info: gw.example.com", userInfo.getMessage());
+        assertFalse(userInfo.getMessage().contains("user:pw"), userInfo.getMessage());
+        assertFalse(userInfo.getMessage().contains("pw"), userInfo.getMessage());
+        assertEquals("backupServerRoots[1] 不得含 user-info: b.example.com",
+                urlError("https://user:pw@b.example.com/gateway", "backupServerRoots[1]").getMessage());
+        assertEquals("serverRoot 不得含 user-info", urlError("https://user:pw@", "serverRoot").getMessage());
+        assertEquals("serverRoot 不得含 user-info: gw.example.com",
+                urlError("https://:@gw.example.com/gateway", "serverRoot").getMessage());
         // 空 authority（host 为 null）→ 不是合法 URL
         assertTrue(urlError("https:///x", "serverRoot").getMessage().contains("serverRoot 不是合法 URL"));
+        WopError httpUserInfo = urlError("http://user:pw@gw.example.com", "serverRoot");
+        assertEquals("serverRoot 须为 HTTPS 绝对 URL: http://gw.example.com", httpUserInfo.getMessage());
+        assertFalse(httpUserInfo.getMessage().contains("user:pw"), httpUserInfo.getMessage());
+        WopError queryUserInfo = urlError("https://user:pw@gw.example.com?x=1", "serverRoot");
+        assertEquals("serverRoot 不得含 query 或 fragment: https://gw.example.com?x=1",
+                queryUserInfo.getMessage());
+        assertFalse(queryUserInfo.getMessage().contains("user:pw"), queryUserInfo.getMessage());
+        assertEquals("serverRoot 不是合法 URL", urlError("not a url", "serverRoot").getMessage());
     }
 
     @Test

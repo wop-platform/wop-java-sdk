@@ -14,26 +14,31 @@ public final class ConfigUrlUtils {
     /** K20：HTTPS 绝对 URL，拒绝 query/fragment，加载时 trim 尾部 /。 */
     public static String validateGatewayUrl(String value, String fieldName) {
         if (value == null || value.trim().isEmpty()) {
-            throw WopError.configuration(fieldName + " 不是合法 URL: " + value);
+            throw WopError.configuration(fieldName + " 不是合法 URL");
         }
         String trimmed = value.trim();
         URI parsed;
         try {
             parsed = new URI(trimmed);
         } catch (URISyntaxException e) {
-            throw WopError.configuration(fieldName + " 不是合法 URL: " + trimmed, e);
+            throw WopError.configuration(fieldName + " 不是合法 URL", e);
         }
         if (parsed.getScheme() == null || !"https".equalsIgnoreCase(parsed.getScheme())) {
-            throw WopError.configuration(fieldName + " 须为 HTTPS 绝对 URL: " + trimmed);
+            throw WopError.configuration(fieldName + " 须为 HTTPS 绝对 URL"
+                    + echoWithoutUserInfo(parsed, trimmed));
         }
         if (parsed.getQuery() != null || parsed.getFragment() != null) {
-            throw WopError.configuration(fieldName + " 不得含 query 或 fragment: " + trimmed);
+            throw WopError.configuration(fieldName + " 不得含 query 或 fragment"
+                    + echoWithoutUserInfo(parsed, trimmed));
         }
-        if (parsed.getUserInfo() != null && !parsed.getUserInfo().isEmpty()) {
-            throw WopError.configuration(fieldName + " 不得含 user-info: " + trimmed);
+        String rawUserInfo = rawUserInfo(parsed);
+        if (rawUserInfo != null && !rawUserInfo.isEmpty()) {
+            String host = parsed.getHost();
+            throw WopError.configuration(fieldName + " 不得含 user-info"
+                    + (host == null || host.isEmpty() ? "" : ": " + host));
         }
         if (parsed.getHost() == null) {
-            throw WopError.configuration(fieldName + " 不是合法 URL: " + trimmed);
+            throw WopError.configuration(fieldName + " 不是合法 URL");
         }
         StringBuilder normalized = new StringBuilder("https://");
         normalized.append(parsed.getHost().toLowerCase(java.util.Locale.ROOT));
@@ -47,6 +52,31 @@ public final class ConfigUrlUtils {
             result = result.substring(0, result.length() - 1);
         }
         return result;
+    }
+
+    private static String echoWithoutUserInfo(URI parsed, String trimmed) {
+        if (rawUserInfo(parsed) == null) {
+            return ": " + trimmed;
+        }
+        if (parsed.getHost() == null || parsed.getHost().isEmpty()) {
+            return "";
+        }
+        try {
+            URI stripped = new URI(parsed.getScheme(), null, parsed.getHost(), parsed.getPort(),
+                    parsed.getPath(), parsed.getQuery(), parsed.getFragment());
+            return ": " + stripped;
+        } catch (URISyntaxException e) {
+            return "";
+        }
+    }
+
+    private static String rawUserInfo(URI parsed) {
+        String authority = parsed.getRawAuthority();
+        if (authority == null) {
+            return null;
+        }
+        int at = authority.lastIndexOf('@');
+        return at < 0 ? null : authority.substring(0, at);
     }
 
     /** §7.7 API path 语法校验。 */
