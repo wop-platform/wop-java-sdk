@@ -12,6 +12,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -197,7 +198,8 @@ class WopSdkConfigLoaderTest {
     void validateGatewayUrlRejectsUserInfo() {
         WopError error = assertThrows(WopError.class, () -> ConfigUrlUtils.validateGatewayUrl(
                 "https://user:secret@gateway.example.com/gateway", "serverRoot"));
-        assertTrue(error.getMessage().contains("user-info"));
+        assertEquals("serverRoot 不得含 user-info: gateway.example.com", error.getMessage());
+        assertFalse(error.getMessage().contains("secret"));
     }
 
     @Test

@@ -179,6 +179,14 @@ class WopRequestContextEdgeTest {
     }
 
     @Test
+    void requestServerRootUserInfoReportsHostOnly() {
+        WopError e = assertThrows(WopError.class, () -> WopRequestContext.resolve(validGlobal(),
+                WopRequestOptions.builder().serverRoot("https://user:pw@alt.example.com:8443/gateway").build()));
+        assertEquals("serverRoot 不得含 user-info: alt.example.com", e.getMessage());
+        assertFalse(e.getMessage().contains("user:pw"), e.getMessage());
+    }
+
+    @Test
     void maskedStringHidesKeys() {
         WopRequestContext ctx = WopRequestContext.resolve(validGlobal(), null);
         String masked = ctx.toMaskedString();

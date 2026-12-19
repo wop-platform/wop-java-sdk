@@ -78,6 +78,11 @@ WopClient client = WopClient.builder()
 请求级覆盖：`WopRequestOptions.builder().appKey(...).serverRoot(...).build()` 传入
 `execute(..., options)` / `buildRequest(..., options)` / `verifyCallback(..., options)`。
 
+**破坏性变更（网关地址拒绝文案）**：`serverRoot`、`backupServerRoots` 各项与请求级覆盖的 `serverRoot` 被拒时，
+`WopError` 消息不再回显凭据（JSON 配置与程序化构造同口径）：含 userinfo 的地址报 `<字段> 不得含 user-info`，
+只带 host（解析不出 host 时不带）；非 HTTPS、含 query/fragment 的地址回显时剥离 userinfo；原串含 `@` 但解析不出
+host 的地址（如 `https:/user:pw@host`）只报类别、不回显地址；不含 `@` 的地址仍回显原值。
+
 ISV 子商户身份（D-13）：代子商户调用业务 API 时，按请求传 `subMchId`（值 = 子商户 `plf_co_id`）：
 
 ```java

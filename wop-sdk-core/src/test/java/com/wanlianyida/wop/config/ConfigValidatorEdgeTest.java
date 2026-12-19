@@ -128,6 +128,16 @@ class ConfigValidatorEdgeTest {
     }
 
     @Test
+    void backupUrlUserInfoReportsHostOnly() {
+        WopError e = assertThrows(WopError.class, () -> ConfigValidator.validateAndNormalize(
+                raw("app_001", "WOP-RSA3072-SHA256", RSA_PRIV, RSA_PUB,
+                        "https://gw.example.com/gateway",
+                        Arrays.asList("https://user:pw@b.example.com:8443/gateway"), 1800L,
+                        HttpClientSettings.defaults())));
+        assertEquals("backupServerRoots[0] 不得含 user-info: b.example.com", e.getMessage());
+    }
+
+    @Test
     void successTrimsAndNormalizes() {
         WopSdkConfig cfg = ConfigValidator.validateAndNormalize(raw(
                 "  app_001  ", "WOP-RSA3072-SHA256", RSA_PRIV, RSA_PUB,
