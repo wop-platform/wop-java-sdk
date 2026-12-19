@@ -20,16 +20,16 @@ public final class ConfigUrlUtils {
         URI parsed;
         try {
             parsed = new URI(trimmed);
+            if (parsed.getScheme() == null || !"https".equalsIgnoreCase(parsed.getScheme())) {
+                throw WopError.configuration(fieldName + " 须为 HTTPS 绝对 URL"
+                        + echoWithoutUserInfo(parsed, trimmed));
+            }
+            if (parsed.getQuery() != null || parsed.getFragment() != null) {
+                throw WopError.configuration(fieldName + " 不得含 query 或 fragment"
+                        + echoWithoutUserInfo(parsed, trimmed));
+            }
         } catch (URISyntaxException e) {
             throw WopError.configuration(fieldName + " 不是合法 URL");
-        }
-        if (parsed.getScheme() == null || !"https".equalsIgnoreCase(parsed.getScheme())) {
-            throw WopError.configuration(fieldName + " 须为 HTTPS 绝对 URL"
-                    + echoWithoutUserInfo(parsed, trimmed));
-        }
-        if (parsed.getQuery() != null || parsed.getFragment() != null) {
-            throw WopError.configuration(fieldName + " 不得含 query 或 fragment"
-                    + echoWithoutUserInfo(parsed, trimmed));
         }
         String userInfo = rawUserInfo(parsed);
         if (userInfo != null && !userInfo.isEmpty()) {
@@ -54,19 +54,15 @@ public final class ConfigUrlUtils {
         return result;
     }
 
-    private static String echoWithoutUserInfo(URI parsed, String trimmed) {
+    private static String echoWithoutUserInfo(URI parsed, String trimmed) throws URISyntaxException {
         if (parsed.getHost() == null) {
             return "";
         }
         if (rawUserInfo(parsed) == null) {
             return ": " + trimmed;
         }
-        try {
-            return ": " + new URI(parsed.getScheme(), null, parsed.getHost(), parsed.getPort(),
-                    parsed.getPath(), parsed.getQuery(), parsed.getFragment());
-        } catch (URISyntaxException e) {
-            return "";
-        }
+        return ": " + new URI(parsed.getScheme(), null, parsed.getHost(), parsed.getPort(),
+                parsed.getPath(), parsed.getQuery(), parsed.getFragment());
     }
 
     private static String rawUserInfo(URI parsed) {
