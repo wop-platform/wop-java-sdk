@@ -51,7 +51,7 @@ final class ConfigValidator {
         List<String> backups = new ArrayList<>();
         for (int i = 0; i < raw.backupServerRoots().size(); i++) {
             backups.add(ConfigUrlUtils.validateGatewayUrl(
-                    raw.backupServerRoots().get(i), "backupServerRoots[" + (i + 1) + "]"));
+                    raw.backupServerRoots().get(i), "backupServerRoots[" + i + "]"));
         }
 
         HttpClientSettings http = raw.httpClient() == null ? HttpClientSettings.defaults() : raw.httpClient();

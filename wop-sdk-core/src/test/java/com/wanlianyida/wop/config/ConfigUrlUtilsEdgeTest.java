@@ -38,8 +38,8 @@ class ConfigUrlUtilsEdgeTest {
         assertEquals("serverRoot 不得含 user-info: gw.example.com", userInfo.getMessage());
         assertFalse(userInfo.getMessage().contains("user:pw"), userInfo.getMessage());
         assertFalse(userInfo.getMessage().contains("pw"), userInfo.getMessage());
-        assertEquals("backupServerRoots[1] 不得含 user-info: b.example.com",
-                urlError("https://user:pw@b.example.com/gateway", "backupServerRoots[1]").getMessage());
+        assertEquals("backupServerRoots[0] 不得含 user-info: b.example.com",
+                urlError("https://user:pw@b.example.com/gateway", "backupServerRoots[0]").getMessage());
         assertEquals("serverRoot 不得含 user-info", urlError("https://user:pw@", "serverRoot").getMessage());
         assertEquals("serverRoot 不得含 user-info: gw.example.com",
                 urlError("https://:@gw.example.com/gateway", "serverRoot").getMessage());
@@ -63,6 +63,50 @@ class ConfigUrlUtilsEdgeTest {
         assertEquals("serverRoot 不得含 query 或 fragment: https://gw.example.com/gateway?q=1",
                 urlError("https://@gw.example.com/gateway?q=1", "serverRoot").getMessage());
         assertEquals("serverRoot 不是合法 URL", urlError("https:user:pw@gw.example.com", "serverRoot").getMessage());
+    }
+
+    @Test
+    void gatewayUrlWithoutAtSignEchoesOriginalAddress() {
+        String[][] cases = {
+                {"gw.example.com/gateway", "serverRoot 须为 HTTPS 绝对 URL: gw.example.com/gateway"},
+                {"http:///x", "serverRoot 须为 HTTPS 绝对 URL: http:///x"},
+                {"foo://", "serverRoot 不是合法 URL: foo://"},
+                {"https://", "serverRoot 不是合法 URL: https://"},
+                {"https:///gateway", "serverRoot 不是合法 URL: https:///gateway"},
+                {"https://gw.example.com:abc/gateway", "serverRoot 不是合法 URL: https://gw.example.com:abc/gateway"},
+                {"https://gw example.com/gateway", "serverRoot 不是合法 URL: https://gw example.com/gateway"},
+                {"https://[::1/gateway", "serverRoot 不是合法 URL: https://[::1/gateway"},
+                {"https://gw.example.com/pa th", "serverRoot 不是合法 URL: https://gw.example.com/pa th"},
+        };
+        for (String[] c : cases) {
+            assertEquals(c[1], urlError(c[0], "serverRoot").getMessage(), c[0]);
+        }
+    }
+
+    @Test
+    void gatewayUrlWithAtSignReportsCategoryWithoutCredentials() {
+        String[][] cases = {
+                {"https:/user:pw@host", "serverRoot 不是合法 URL"},
+                {"https:///user:pw@host", "serverRoot 不是合法 URL"},
+                {"https:/:pw@gateway", "serverRoot 不是合法 URL"},
+                {"https://@", "serverRoot 不是合法 URL"},
+                {"https:/u:p@gateway?x=1", "serverRoot 不得含 query 或 fragment"},
+                {"http:/user:pw@host", "serverRoot 须为 HTTPS 绝对 URL"},
+                {"http:user:pw@host", "serverRoot 须为 HTTPS 绝对 URL"},
+                {"HTTP:/u:p@gateway?x=1", "serverRoot 须为 HTTPS 绝对 URL"},
+                {"/user:pw@host", "serverRoot 须为 HTTPS 绝对 URL"},
+                {"@gw.example.com/gateway", "serverRoot 须为 HTTPS 绝对 URL"},
+                {"http://u:p@?x=1", "serverRoot 须为 HTTPS 绝对 URL"},
+                {"https://u:p@", "serverRoot 不得含 user-info"},
+                {"https://user@", "serverRoot 不得含 user-info"},
+                {"https://user:pw@gw_example.com/gateway", "serverRoot 不得含 user-info"},
+                {"https://user:pw@gw.example.com:abc/gateway", "serverRoot 不得含 user-info"},
+                {"https://user:pw@gw example.com", "serverRoot 不是合法 URL"},
+                {"https://gw.example.com\\@evil.example.com/gateway", "serverRoot 不是合法 URL"},
+        };
+        for (String[] c : cases) {
+            assertEquals(c[1], urlError(c[0], "serverRoot").getMessage(), c[0]);
+        }
     }
 
     @Test

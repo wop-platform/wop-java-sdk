@@ -11,12 +11,13 @@ public final class ConfigUrlUtils {
     private ConfigUrlUtils() {
     }
 
-    /** K20：HTTPS 绝对 URL，拒绝 query/fragment，加载时 trim 尾部 /。 */
+    /** K20：HTTPS 绝对 URL，拒绝 query/fragment，加载时 trim 尾部 /；原串含 @ 可能夹带凭据，解析不出 host 时不回显。 */
     public static String validateGatewayUrl(String value, String fieldName) {
         if (value == null || value.trim().isEmpty()) {
             throw WopError.configuration(fieldName + " 不是合法 URL: " + value);
         }
         String trimmed = value.trim();
+        String plainEcho = trimmed.indexOf('@') < 0 ? ": " + trimmed : "";
         URI parsed;
         String userInfo;
         try {
@@ -27,7 +28,7 @@ public final class ConfigUrlUtils {
             boolean notHttps = parsed.getScheme() == null || !"https".equalsIgnoreCase(parsed.getScheme());
             boolean hasQueryOrFragment = parsed.getQuery() != null || parsed.getFragment() != null;
             if (notHttps || hasQueryOrFragment) {
-                String echo = "";
+                String echo = plainEcho;
                 if (parsed.getHost() != null) {
                     echo = userInfo == null ? ": " + trimmed
                             : ": " + new URI(parsed.getScheme(), null, parsed.getHost(), parsed.getPort(),
@@ -37,7 +38,7 @@ public final class ConfigUrlUtils {
                         + (notHttps ? " 须为 HTTPS 绝对 URL" : " 不得含 query 或 fragment") + echo);
             }
         } catch (URISyntaxException e) {
-            throw WopError.configuration(fieldName + " 不是合法 URL");
+            throw WopError.configuration(fieldName + " 不是合法 URL" + plainEcho);
         }
         if (userInfo != null && !userInfo.isEmpty()) {
             String host = parsed.getHost();
@@ -45,7 +46,7 @@ public final class ConfigUrlUtils {
                     + (host == null ? "" : ": " + host));
         }
         if (parsed.getHost() == null) {
-            throw WopError.configuration(fieldName + " 不是合法 URL");
+            throw WopError.configuration(fieldName + " 不是合法 URL" + plainEcho);
         }
         StringBuilder normalized = new StringBuilder("https://");
         normalized.append(parsed.getHost().toLowerCase(java.util.Locale.ROOT));

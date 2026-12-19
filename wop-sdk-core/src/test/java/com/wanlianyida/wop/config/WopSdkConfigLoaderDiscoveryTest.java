@@ -115,7 +115,7 @@ class WopSdkConfigLoaderDiscoveryTest {
                 + "\"backupServerRoots\":[\"http://insecure.example.com/gateway\"]"
                 + "}";
         WopError error = assertThrows(WopError.class, () -> ConfigJsonParser.parse(json));
-        assertTrue(error.getMessage().contains("backupServerRoots[1]"));
+        assertTrue(error.getMessage().contains("backupServerRoots[0]"));
         assertTrue(error.getMessage().contains("HTTPS"));
     }
 }

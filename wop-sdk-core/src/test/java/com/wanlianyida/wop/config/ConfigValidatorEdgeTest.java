@@ -123,7 +123,7 @@ class ConfigValidatorEdgeTest {
                 raw("app_001", "WOP-RSA3072-SHA256", RSA_PRIV, RSA_PUB,
                         "https://gw.example.com/gateway", Arrays.asList("not a url"), 1800L,
                         HttpClientSettings.defaults())));
-        assertTrue(e.getMessage().contains("backupServerRoots[1]"), e.getMessage());
+        assertTrue(e.getMessage().contains("backupServerRoots[0]"), e.getMessage());
         assertTrue(e.getMessage().contains("不是合法 URL"), e.getMessage());
     }
 
@@ -134,7 +134,7 @@ class ConfigValidatorEdgeTest {
                         "https://gw.example.com/gateway",
                         Arrays.asList("https://user:pw@b.example.com:8443/gateway"), 1800L,
                         HttpClientSettings.defaults())));
-        assertEquals("backupServerRoots[1] 不得含 user-info: b.example.com", e.getMessage());
+        assertEquals("backupServerRoots[0] 不得含 user-info: b.example.com", e.getMessage());
     }
 
     @Test
