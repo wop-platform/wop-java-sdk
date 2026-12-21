@@ -30,9 +30,16 @@ public final class ConfigUrlUtils {
             if (notHttps || hasQueryOrFragment) {
                 String echo = plainEcho;
                 if (parsed.getHost() != null) {
-                    echo = userInfo == null ? ": " + trimmed
-                            : ": " + new URI(parsed.getScheme(), null, parsed.getHost(), parsed.getPort(),
-                                    parsed.getPath(), parsed.getQuery(), parsed.getFragment());
+                    if (userInfo == null) {
+                        echo = ": " + trimmed;
+                    } else {
+                        String scheme = parsed.getScheme();
+                        echo = ": " + (scheme == null ? "//" : scheme + "://")
+                                + authority.substring(at + 1)
+                                + parsed.getRawPath()
+                                + (parsed.getRawQuery() == null ? "" : "?" + parsed.getRawQuery())
+                                + (parsed.getRawFragment() == null ? "" : "#" + parsed.getRawFragment());
+                    }
                 }
                 throw WopError.configuration(fieldName
                         + (notHttps ? " 须为 HTTPS 绝对 URL" : " 不得含 query 或 fragment") + echo);
@@ -54,7 +61,7 @@ public final class ConfigUrlUtils {
         if (parsed.getPort() > 0 && parsed.getPort() != 443) {
             normalized.append(':').append(parsed.getPort());
         }
-        normalized.append(parsed.getPath());
+        normalized.append(parsed.getRawPath());
         String result = normalized.toString();
         if (result.endsWith("/")) {
             result = result.substring(0, result.length() - 1);
