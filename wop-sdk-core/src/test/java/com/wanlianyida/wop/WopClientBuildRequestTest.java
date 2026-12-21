@@ -147,6 +147,34 @@ class WopClientBuildRequestTest {
 
     /** ISV D-13：子商户身份头存在即必须入签（网关 SignFilter 同形规则）。 */
     @Test
+    void apiRouteIsAddedAfterSigning() {
+        WopClient client = fixedClient(NONCE);
+        byte[] body = Codec.utf8("{}");
+        String path = "/gateway/order/create";
+        String sign = client.buildRequest("POST", path, body, SecurityLevel.L0).headers().get("x-wop-sign");
+        for (String env : new String[]{"prod", "gray", "draft"}) {
+            RequestDraft draft = client.buildRequest("POST", path, body, SecurityLevel.L0,
+                    WopRequestOptions.builder().apiEnv(env).build());
+            assertEquals(env, draft.headers().get("x-wop-api-env"));
+            assertFalse(draft.headers().containsKey("x-wop-api-ver"));
+            assertEquals(sign, draft.headers().get("x-wop-sign"));
+        }
+        for (int n : new int[]{1, Integer.MAX_VALUE}) {
+            RequestDraft draft = client.buildRequest("POST", path, body, SecurityLevel.L0,
+                    WopRequestOptions.builder().apiVer(n).build());
+            assertEquals(String.valueOf(n), draft.headers().get("x-wop-api-ver"));
+            assertFalse(draft.headers().containsKey("x-wop-api-env"));
+            assertEquals(sign, draft.headers().get("x-wop-sign"));
+        }
+        assertThrows(WopError.class, () -> WopRequestOptions.builder().apiEnv("prod").apiVer(8).build());
+        for (String env : new String[]{"", "GRAY", " draft", "test"}) {
+            assertThrows(WopError.class, () -> WopRequestOptions.builder().apiEnv(env).build());
+        }
+        assertThrows(WopError.class, () -> WopRequestOptions.builder().apiVer(0).build());
+        assertThrows(WopError.class, () -> WopRequestOptions.builder().apiVer(-1).build());
+    }
+
+    @Test
     void subMchIdHeaderSignedL0WithBody() {
         WopClient client = fixedClient(NONCE);
         byte[] body = Codec.utf8("{\"k\":1}");
