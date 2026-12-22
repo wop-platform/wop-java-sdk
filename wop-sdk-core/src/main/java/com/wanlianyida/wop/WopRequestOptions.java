@@ -7,6 +7,16 @@ import java.util.Objects;
  */
 public final class WopRequestOptions {
 
+    /** 请求路由环境。 */
+    public enum ApiEnvironment {
+        PROD, GRAY, DRAFT
+    }
+
+    /** 选择路由后只允许构建，避免同一请求同时指定环境与版本。 */
+    public interface Routed {
+        WopRequestOptions build();
+    }
+
     private static final WopRequestOptions NONE = new WopRequestOptions(
             null, null, null, null, 0L, null, 0, 0, null, null, null, null);
 
@@ -222,8 +232,6 @@ public final class WopRequestOptions {
         private int readTimeout;
         private String requestId;
         private String subMchId;
-        private String apiEnv;
-        private Integer apiVer;
 
         public Builder appKey(String appKey) {
             this.appKey = appKey;
@@ -295,28 +303,29 @@ public final class WopRequestOptions {
             return this;
         }
 
-        /** 选择 prod、gray 或 draft，与 apiVer 互斥。 */
-        public Builder apiEnv(String value) {
-            this.apiEnv = value;
-            return this;
+        /** 选择环境，作为构建前的最后一个选项。 */
+        public Routed apiEnv(ApiEnvironment environment) {
+            if (environment == null) {
+                throw WopError.configuration("apiEnv 不能为空");
+            }
+            WopRequestOptions options = build(environment.name().toLowerCase(java.util.Locale.ROOT), null);
+            return () -> options;
         }
 
-        /** 指定 API 业务版本号，与 apiEnv 互斥。 */
-        public Builder apiVer(int value) {
-            this.apiVer = value;
-            return this;
+        /** 指定 API 业务版本号。 */
+        public Routed apiVer(int version) {
+            if (version <= 0) {
+                throw WopError.configuration("apiVer 必须是正整数");
+            }
+            WopRequestOptions options = build(null, version);
+            return () -> options;
         }
 
         public WopRequestOptions build() {
-            if (apiEnv != null && apiVer != null) {
-                throw WopError.configuration("apiEnv 和 apiVer 不能同时设置");
-            }
-            if (apiEnv != null && !"prod".equals(apiEnv) && !"gray".equals(apiEnv) && !"draft".equals(apiEnv)) {
-                throw WopError.configuration("apiEnv 仅支持 prod、gray、draft");
-            }
-            if (apiVer != null && apiVer <= 0) {
-                throw WopError.configuration("apiVer 必须是正整数");
-            }
+            return build(null, null);
+        }
+
+        private WopRequestOptions build(String apiEnv, Integer apiVer) {
             validateRequestId(requestId);
             validateSubMchId(subMchId);
             return new WopRequestOptions(appKey, suite, merchantPrivateKey, platformPublicKey,

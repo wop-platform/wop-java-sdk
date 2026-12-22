@@ -154,7 +154,7 @@ class WopClientBuildRequestTest {
         String sign = client.buildRequest("POST", path, body, SecurityLevel.L0).headers().get("x-wop-sign");
         for (String env : new String[]{"prod", "gray", "draft"}) {
             RequestDraft draft = client.buildRequest("POST", path, body, SecurityLevel.L0,
-                    WopRequestOptions.builder().apiEnv(env).build());
+                    WopRequestOptions.builder().apiEnv(WopRequestOptions.ApiEnvironment.valueOf(env.toUpperCase(java.util.Locale.ROOT))).build());
             assertEquals(env, draft.headers().get("x-wop-api-env"));
             assertFalse(draft.headers().containsKey("x-wop-api-ver"));
             assertEquals(sign, draft.headers().get("x-wop-sign"));
@@ -166,10 +166,11 @@ class WopClientBuildRequestTest {
             assertFalse(draft.headers().containsKey("x-wop-api-env"));
             assertEquals(sign, draft.headers().get("x-wop-sign"));
         }
-        assertThrows(WopError.class, () -> WopRequestOptions.builder().apiEnv("prod").apiVer(8).build());
-        for (String env : new String[]{"", "GRAY", " draft", "test"}) {
-            assertThrows(WopError.class, () -> WopRequestOptions.builder().apiEnv(env).build());
-        }
+        assertThrows(WopError.class, () -> WopRequestOptions.builder().apiEnv(null));
+        WopRequestOptions.Builder builder = WopRequestOptions.builder();
+        WopRequestOptions.Routed selected = builder.apiEnv(WopRequestOptions.ApiEnvironment.DRAFT);
+        assertEquals("draft", selected.build().apiEnv());
+        assertNull(builder.apiVer(8).build().apiEnv());
         assertThrows(WopError.class, () -> WopRequestOptions.builder().apiVer(0).build());
         assertThrows(WopError.class, () -> WopRequestOptions.builder().apiVer(-1).build());
     }

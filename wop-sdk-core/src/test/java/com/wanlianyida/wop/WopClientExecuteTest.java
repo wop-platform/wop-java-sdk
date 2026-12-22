@@ -193,9 +193,9 @@ class WopClientExecuteTest {
         AtomicReference<RequestDraft> seen = new AtomicReference<>();
         WopClient client = recordingClient(seen);
         for (WopRequestOptions options : new WopRequestOptions[] {
-                WopRequestOptions.builder().apiEnv("prod").build(),
-                WopRequestOptions.builder().apiEnv("gray").build(),
-                WopRequestOptions.builder().apiEnv("draft").build(),
+                WopRequestOptions.builder().apiEnv(WopRequestOptions.ApiEnvironment.PROD).build(),
+                WopRequestOptions.builder().apiEnv(WopRequestOptions.ApiEnvironment.GRAY).build(),
+                WopRequestOptions.builder().apiEnv(WopRequestOptions.ApiEnvironment.DRAFT).build(),
                 WopRequestOptions.builder().apiVer(1).build(),
                 WopRequestOptions.builder().apiVer(Integer.MAX_VALUE).build(),
                 WopRequestOptions.none()}) {
