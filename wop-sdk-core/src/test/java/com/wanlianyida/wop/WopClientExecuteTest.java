@@ -177,8 +177,40 @@ class WopClientExecuteTest {
 
     @Test
     void executeCarriesSubMchIdHeaderSigned() {
-        // ISV D-13：execute 路径同样把子商户身份头写入并入签；仅 subMchId 不需要 sdkConfig 覆盖
         AtomicReference<RequestDraft> seen = new AtomicReference<>();
+        WopClient client = recordingClient(seen);
+        VerifyResult result = client.execute("POST", "/gateway/x", "{}".getBytes(), SecurityLevel.L0,
+                WopRequestOptions.builder().subMchId("PLF-SUB-001").build());
+        assertFalse(result.ok());
+        assertEquals("PLF-SUB-001", seen.get().headers().get("x-wop-sub-mch-id"));
+        SignHeader.Parsed sign = SignHeader.parse(seen.get().headers().get("x-wop-sign"));
+        assertTrue(sign.signedHeaders().contains("x-wop-sub-mch-id"));
+        assertTrue(WopClientBuildRequestTest.signatureVerifies(seen.get(), sign, RSA_PUB));
+    }
+
+    @Test
+    void executeSendsOnlyCurrentUnsignedRoute() {
+        AtomicReference<RequestDraft> seen = new AtomicReference<>();
+        WopClient client = recordingClient(seen);
+        for (WopRequestOptions options : new WopRequestOptions[] {
+                WopRequestOptions.builder().apiEnv(WopRequestOptions.ApiEnvironment.PROD).build(),
+                WopRequestOptions.builder().apiEnv(WopRequestOptions.ApiEnvironment.GRAY).build(),
+                WopRequestOptions.builder().apiEnv(WopRequestOptions.ApiEnvironment.DRAFT).build(),
+                WopRequestOptions.builder().apiVer(1).build(),
+                WopRequestOptions.builder().apiVer(Integer.MAX_VALUE).build(),
+                WopRequestOptions.none()}) {
+            client.execute("POST", "/gateway/x", "{}".getBytes(), SecurityLevel.L0, options);
+            RequestDraft draft = seen.get();
+            assertEquals(options.apiEnv(), draft.headers().get("x-wop-api-env"));
+            assertEquals(options.apiVer() == null ? null : options.apiVer().toString(), draft.headers().get("x-wop-api-ver"));
+            SignHeader.Parsed sign = SignHeader.parse(draft.headers().get("x-wop-sign"));
+            assertFalse(sign.signedHeaders().contains("x-wop-api-env"));
+            assertFalse(sign.signedHeaders().contains("x-wop-api-ver"));
+            assertTrue(WopClientBuildRequestTest.signatureVerifies(draft, sign, RSA_PUB));
+        }
+    }
+
+    private WopClient recordingClient(AtomicReference<RequestDraft> seen) {
         Transport transport = new Transport() {
             @Override
             public boolean supportsTransportCall() {
@@ -196,15 +228,7 @@ class WopClientExecuteTest {
                 return new TransportResponse(200, Collections.emptyMap(), new byte[0]);
             }
         };
-        WopClient client = WopClient.fromConfig(configWithTransport(transport));
-
-        VerifyResult result = client.execute("POST", "/gateway/x", "{}".getBytes(), SecurityLevel.L0,
-                WopRequestOptions.builder().subMchId("PLF-SUB-001").build());
-        assertFalse(result.ok()); // 空响应头 → 入向验签失败但不抛（F6/I7）
-        assertEquals("PLF-SUB-001", seen.get().headers().get("x-wop-sub-mch-id"));
-        SignHeader.Parsed sign = SignHeader.parse(seen.get().headers().get("x-wop-sign"));
-        assertTrue(sign.signedHeaders().contains("x-wop-sub-mch-id"));
-        assertTrue(WopClientBuildRequestTest.signatureVerifies(seen.get(), sign, RSA_PUB));
+        return WopClient.fromConfig(configWithTransport(transport));
     }
 
     @Test

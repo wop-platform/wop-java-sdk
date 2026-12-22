@@ -7,8 +7,18 @@ import java.util.Objects;
  */
 public final class WopRequestOptions {
 
+    /** 请求路由环境。 */
+    public enum ApiEnvironment {
+        PROD, GRAY, DRAFT
+    }
+
+    /** 选择路由后只允许构建，避免同一请求同时指定环境与版本。 */
+    public interface Routed {
+        WopRequestOptions build();
+    }
+
     private static final WopRequestOptions NONE = new WopRequestOptions(
-            null, null, null, null, 0L, null, 0, 0, null, null);
+            null, null, null, null, 0L, null, 0, 0, null, null, null, null);
 
     private final String appKey;
     private final String suite;
@@ -20,11 +30,13 @@ public final class WopRequestOptions {
     private final int readTimeout;
     private final String requestId;
     private final String subMchId;
+    private final String apiEnv;
+    private final Integer apiVer;
 
     private WopRequestOptions(String appKey, String suite, String merchantPrivateKey,
                               String platformPublicKey, long expiredSeconds, String serverRoot,
                               int connectTimeout, int readTimeout, String requestId,
-                              String subMchId) {
+                              String subMchId, String apiEnv, Integer apiVer) {
         this.appKey = appKey;
         this.suite = suite;
         this.merchantPrivateKey = merchantPrivateKey;
@@ -35,6 +47,18 @@ public final class WopRequestOptions {
         this.readTimeout = readTimeout;
         this.requestId = requestId;
         this.subMchId = subMchId;
+        this.apiEnv = apiEnv;
+        this.apiVer = apiVer;
+    }
+
+    /** 本次请求指定的 API 环境。 */
+    public String apiEnv() {
+        return apiEnv;
+    }
+
+    /** 本次请求指定的业务版本号。 */
+    public Integer apiVer() {
+        return apiVer;
     }
 
     /** 无覆盖（复用预解析默认上下文，§6.4）。 */
@@ -193,7 +217,7 @@ public final class WopRequestOptions {
         return !hasAppKey() && !hasSuite() && !hasMerchantPrivateKey()
                 && !hasPlatformPublicKey() && !hasExpiredSeconds()
                 && !hasServerRoot() && !hasConnectTimeout() && !hasReadTimeout()
-                && !hasRequestId() && !hasSubMchId();
+                && !hasRequestId() && !hasSubMchId() && apiEnv == null && apiVer == null;
     }
 
     public static final class Builder {
@@ -279,11 +303,33 @@ public final class WopRequestOptions {
             return this;
         }
 
+        /** 选择环境，作为构建前的最后一个选项。 */
+        public Routed apiEnv(ApiEnvironment environment) {
+            if (environment == null) {
+                throw WopError.configuration("apiEnv 不能为空");
+            }
+            WopRequestOptions options = build(environment.name().toLowerCase(java.util.Locale.ROOT), null);
+            return () -> options;
+        }
+
+        /** 指定 API 业务版本号。 */
+        public Routed apiVer(int version) {
+            if (version <= 0) {
+                throw WopError.configuration("apiVer 必须是正整数");
+            }
+            WopRequestOptions options = build(null, version);
+            return () -> options;
+        }
+
         public WopRequestOptions build() {
+            return build(null, null);
+        }
+
+        private WopRequestOptions build(String apiEnv, Integer apiVer) {
             validateRequestId(requestId);
             validateSubMchId(subMchId);
             return new WopRequestOptions(appKey, suite, merchantPrivateKey, platformPublicKey,
-                    expiredSeconds, serverRoot, connectTimeout, readTimeout, requestId, subMchId);
+                    expiredSeconds, serverRoot, connectTimeout, readTimeout, requestId, subMchId, apiEnv, apiVer);
         }
 
         private static void validateRequestId(String requestId) {
@@ -353,13 +399,15 @@ public final class WopRequestOptions {
                 && Objects.equals(platformPublicKey, that.platformPublicKey)
                 && Objects.equals(serverRoot, that.serverRoot)
                 && Objects.equals(requestId, that.requestId)
-                && Objects.equals(subMchId, that.subMchId);
+                && Objects.equals(subMchId, that.subMchId)
+                && Objects.equals(apiEnv, that.apiEnv)
+                && Objects.equals(apiVer, that.apiVer);
     }
 
     @Override
     public int hashCode() {
         return Objects.hash(appKey, suite, merchantPrivateKey, platformPublicKey, expiredSeconds,
-                serverRoot, connectTimeout, readTimeout, requestId, subMchId);
+                serverRoot, connectTimeout, readTimeout, requestId, subMchId, apiEnv, apiVer);
     }
 
     /** K16：日志/toString 凭证打码。 */

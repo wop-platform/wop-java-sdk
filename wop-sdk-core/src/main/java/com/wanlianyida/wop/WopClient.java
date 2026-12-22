@@ -195,13 +195,11 @@ public final class WopClient {
             throw WopError.configuration("execute 需要经 fromConfig/defaultClient 构造的客户端");
         }
         ConfigUrlUtils.validateApiPath(path);
-        String resolvedReqId = (options != null) ? options.resolvedRequestId() : null;
-        String resolvedSubMchId = (options != null) ? options.resolvedSubMchId() : null;
         boolean hasOverrides = (options != null) && options.hasConfigOverrides();
         // transport 非空 ⟹ 经 fromConfig 构造 ⟹ sdkConfig 非空，无重复防御分支（100% 覆盖门禁）
         WopRequestContext ctx = hasOverrides ? resolveContext(options) : defaultRequestContext;
         RequestDraft draft = buildRequestInternal(method, path, body, level,
-                hasOverrides ? ctx.outbound() : null, resolvedReqId, resolvedSubMchId);
+                hasOverrides ? ctx.outbound() : null, options == null ? WopRequestOptions.none() : options);
         Transport sending = new FailoverTransport(transport, ctx);
         TransportResponse response = sending.send(draft, ctx.toTransportCall());
         return finishExecute(response, draft, ctx.inbound());
@@ -250,7 +248,7 @@ public final class WopClient {
     public RequestDraft buildRequest(String method, String path, byte[] body, SecurityLevel level,
                                      WopRequestOptions options) {
         if (options == null || options.isEmpty()) {
-            return buildRequestInternal(method, path, body, level, null, null, null);
+            return buildRequestInternal(method, path, body, level, null, WopRequestOptions.none());
         }
         // 仅 requestId/subMchId 透传时不需要 sdkConfig（无配置覆盖）
         if (options.hasConfigOverrides() && sdkConfig == null) {
@@ -258,7 +256,7 @@ public final class WopClient {
         }
         return buildRequestInternal(method, path, body, level,
                 options.hasConfigOverrides() ? resolveContext(options).outbound() : null,
-                options.resolvedRequestId(), options.resolvedSubMchId());
+                options);
     }
 
     /** 构造请求草稿；body 归一语义同 {@link #execute(String, String, Object, SecurityLevel)}。 */
@@ -296,8 +294,9 @@ public final class WopClient {
     }
 
     private RequestDraft buildRequestInternal(String method, String path, byte[] body, SecurityLevel level,
-                                              WopRequestContext.Outbound outbound, String requestId,
-                                              String subMchId) {
+                                              WopRequestContext.Outbound outbound, WopRequestOptions options) {
+        String requestId = options.resolvedRequestId();
+        String subMchId = options.resolvedSubMchId();
         if (method == null || method.trim().isEmpty()) {
             throw WopError.configuration("HTTP method 为空");
         }
@@ -362,6 +361,12 @@ public final class WopClient {
         // 商户未传 → 缺省生成（附录 I/I3：UUID 去连字符），最终头恒存在
         String effectiveRequestId = requestId != null ? requestId : requestIdGen.get();
         headers.put(HEADER_REQUEST_ID, effectiveRequestId);
+        if (options.apiEnv() != null) {
+            headers.put("x-wop-api-env", options.apiEnv());
+        }
+        if (options.apiVer() != null) {
+            headers.put("x-wop-api-ver", options.apiVer().toString());
+        }
         // 附录 I/I3 日志义务：INFO 级打印最终透传头值（非敏感，豁免脱敏），供网关 AccessLog 关联排查
         OUT_LOG.info(() -> "x-wop-request-id=" + effectiveRequestId + " " + upperMethod + " " + path);
 
