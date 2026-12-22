@@ -128,6 +128,33 @@ class ConfigUrlUtilsEdgeTest {
     }
 
     @Test
+    void gatewayUrlPreservesPercentEncodedPath() {
+        assertEquals("https://h/a%2Fb", ConfigUrlUtils.validateGatewayUrl("https://h/a%2Fb", "serverRoot"));
+        assertEquals("https://h/a%3Fb", ConfigUrlUtils.validateGatewayUrl("https://h/a%3Fb", "serverRoot"));
+        assertEquals("https://host.com/Base%20Path",
+                ConfigUrlUtils.validateGatewayUrl("https://Host.COM/Base%20Path", "serverRoot"));
+        assertEquals("https://h/%E4%B8%AD", ConfigUrlUtils.validateGatewayUrl("https://h/%E4%B8%AD", "serverRoot"));
+        assertEquals("https://h/%2a", ConfigUrlUtils.validateGatewayUrl("https://h/%2a", "serverRoot"));
+        assertEquals("https://h/base", ConfigUrlUtils.validateGatewayUrl("https://h/base/", "serverRoot"));
+        assertEquals("https://h/base%2F", ConfigUrlUtils.validateGatewayUrl("https://h/base%2F", "serverRoot"));
+        assertEquals("https://h/%2F", ConfigUrlUtils.validateGatewayUrl("https://h/%2F", "serverRoot"));
+        assertTrue(urlError("https://h/a%2Fb?x=1", "serverRoot").getMessage()
+                .contains("serverRoot 不得含 query 或 fragment"));
+        assertEquals("serverRoot 不得含 query 或 fragment: https://gw.example.com/a%2Fb?x=1",
+                urlError("https://user:pw@gw.example.com/a%2Fb?x=1", "serverRoot").getMessage());
+        assertEquals("serverRoot 须为 HTTPS 绝对 URL: http://gw.example.com/%41",
+                urlError("http://user:pw@gw.example.com/%41", "serverRoot").getMessage());
+        assertEquals("serverRoot 须为 HTTPS 绝对 URL: //gw.example.com/a%2Fb?x=1",
+                urlError("//user:pw@gw.example.com/a%2Fb?x=1", "serverRoot").getMessage());
+        assertEquals("serverRoot 不得含 query 或 fragment: https://[::1]:8443/a%2Fb?x=1",
+                urlError("https://user:pw@[::1]:8443/a%2Fb?x=1", "serverRoot").getMessage());
+        assertEquals("serverRoot 不得含 query 或 fragment: https://gw.example.com/x?q=1",
+                urlError("https://user%40pw@gw.example.com/x?q=1", "serverRoot").getMessage());
+        assertEquals("serverRoot 不得含 query 或 fragment: https://gw.example.com/path?",
+                urlError("https://user:pw@gw.example.com/path?", "serverRoot").getMessage());
+    }
+
+    @Test
     void apiPathValidationMessages() {
         assertTrue(pathError(null).getMessage().contains("请求路径为空"));
         assertTrue(pathError("   ").getMessage().contains("请求路径为空"));
