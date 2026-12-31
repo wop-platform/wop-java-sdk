@@ -120,3 +120,13 @@ jobs:
         with:
           python-version: '3.12'
       - run: python3 scripts/check-equivalent-anchors.py
+
+  # release.yml 预发布守卫判定测试（scripts/release-tag-guard.py）。
+  release-guard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - run: python3 scripts/test_release_tag_guard.py -v

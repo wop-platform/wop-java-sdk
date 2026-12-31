@@ -3,6 +3,10 @@ name: Release
 # 打 tag vX.Y.Z 触发：verify（全量测试 + 覆盖率门禁，与 ci.yml 相同命令）全绿后，
 # 发布全部模块构件到 Maven Central，并自动完成 source/javadoc/GPG 签名要求。
 #
+# 预发布 tag（-rc/-alpha/-beta/-M/-SNAPSHOT 等）由 guard job 判定为跳过：release job
+# 不运行、不执行 mvn deploy；仅正式发行版本（X.Y.Z、X.Y.Z-jdk15on.N）发布。
+# 判定规则见 scripts/release-tag-guard.py（白名单，fail-closed）。
+#
 # 发布路径：Sonatype Maven Central Portal（central-publishing-maven-plugin）。
 # OSSRH（oss.sonatype.org / s01）已于 2025-06-30 停服，Portal 是其官方后继，
 # 凭证形态不变：Portal 用户令牌 + GPG 签名。
@@ -29,8 +33,31 @@ permissions:
   contents: read
 
 jobs:
+  guard:
+    name: Guard release tag (pre-release = skip)
+    runs-on: ubuntu-latest
+    outputs:
+      publish: ${{ steps.classify.outputs.publish }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Classify release tag
+        id: classify
+        run: |
+          if OUT="$(python3 scripts/release-tag-guard.py "$GITHUB_REF_NAME")"; then
+            echo "$OUT"
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "$OUT"
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            echo "### 预发布跳过：\`${GITHUB_REF_NAME}\` 不发布到 Maven Central" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
   release:
     name: Publish to Maven Central
+    needs: guard
+    if: needs.guard.outputs.publish == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
